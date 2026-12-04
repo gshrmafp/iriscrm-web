@@ -706,3 +706,173 @@ export interface OrgChartNode {
   department: { id: string; name: string } | null;
   region: { id: string; name: string } | null;
 }
+
+// ── HRMS attendance ─────────────────────────────────────────────────────────
+
+export type PunchType = "IN" | "OUT";
+export type PunchSource = "MOBILE" | "WEB" | "SYSTEM";
+export type AttendanceStatus =
+  | "PRESENT"
+  | "LATE"
+  | "HALF_DAY"
+  | "ABSENT"
+  | "WEEKLY_OFF"
+  | "MISSED_PUNCH"
+  | "REGULARIZED"
+  | "ON_LEAVE"
+  | "HOLIDAY";
+export type RegularizationStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+
+export interface Geofence {
+  id: string;
+  regionId: string;
+  region: { id: string; code: string; name: string };
+  name: string;
+  address: string | null;
+  latitude: number;
+  longitude: number;
+  radiusM: number;
+  active: boolean;
+  assignedEmployees: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AllowedFence {
+  id: string;
+  name: string;
+  address: string | null;
+  regionId: string;
+  latitude: number;
+  longitude: number;
+  radiusM: number;
+}
+
+export interface Shift {
+  id: string;
+  name: string;
+  startMinute: number;
+  endMinute: number;
+  graceMinutes: number;
+  halfDayMinutes: number;
+  fullDayMinutes: number;
+  weeklyOffs: number[];
+  autoCheckoutAfterMinutes: number;
+  reminderBeforeEndMinutes: number;
+  isOrgDefault: boolean;
+  active: boolean;
+  assignmentCount?: number;
+  branchDefaultCount?: number;
+}
+
+export interface ShiftSummary {
+  id: string;
+  name: string;
+  startMinute: number;
+  endMinute: number;
+  graceMinutes: number;
+  halfDayMinutes: number;
+  fullDayMinutes: number;
+  weeklyOffs: number[];
+  startAt: string;
+  endAt: string;
+  isWeeklyOff: boolean;
+}
+
+export interface AttendancePunch {
+  id: string;
+  employeeId: string;
+  type: PunchType;
+  source: PunchSource;
+  punchedAt: string;
+  clientTime: string | null;
+  workDate: string;
+  latitude: number | null;
+  longitude: number | null;
+  accuracyM: number | null;
+  nearestGeofenceId: string | null;
+  nearestGeofence?: { id?: string; name: string; radiusM?: number } | null;
+  distanceM: number | null;
+  withinGeofence: boolean;
+  bypassAnywhere: boolean;
+  address?: string | null;
+  hasSelfie: boolean;
+  selfiePurgedAt: string | null;
+  deviceModel: string | null;
+  platform: string | null;
+  employee?: AttendanceEmployee;
+}
+
+export interface AttendanceEmployee {
+  id: string;
+  userId: string;
+  user: { name: string; regionId: string; region: { id: string; name: string } | null };
+  designation: { id: string; name: string } | null;
+  department: { id: string; name: string } | null;
+}
+
+export interface AttendanceDay {
+  id: string;
+  employeeId: string;
+  workDate: string;
+  shiftId: string | null;
+  shift?: { id: string; name: string } | null;
+  shiftStartAt: string | null;
+  shiftEndAt: string | null;
+  firstInAt: string | null;
+  lastOutAt: string | null;
+  workedMinutes: number;
+  lateMinutes: number;
+  status: AttendanceStatus;
+  hasOpenPunch: boolean;
+  autoClosed: boolean;
+  regularizationId: string | null;
+  employee?: AttendanceEmployee;
+}
+
+export interface MyAttendanceToday {
+  employee: { id: string; userId: string; name: string; punchAnywhere: boolean };
+  serverTime: string;
+  workDate: string;
+  shift: ShiftSummary | null;
+  day: AttendanceDay | null;
+  punches: AttendancePunch[];
+  nextAction: PunchType;
+  openSince: string | null;
+  fences: AllowedFence[];
+  maxAccuracyM: number;
+}
+
+export interface AttendanceMonth {
+  month: string;
+  days: AttendanceDay[];
+  summary: Partial<Record<AttendanceStatus, number>>;
+  workedMinutes: number;
+  employee?: AttendanceEmployee;
+}
+
+export type BoardState = "IN" | "OUT" | "NOT_IN" | "ABSENT" | "WEEKLY_OFF" | "MISSED_PUNCH";
+
+export interface AttendanceBoard {
+  workDate: string;
+  counts: Record<BoardState | "LATE" | "TOTAL", number>;
+  rows: { employee: AttendanceEmployee; day: AttendanceDay | null; state: BoardState }[];
+}
+
+export interface RegularizationRequest {
+  id: string;
+  employeeId: string;
+  workDate: string;
+  requestedInAt: string;
+  requestedOutAt: string;
+  reason: string;
+  status: RegularizationStatus;
+  approverUserId: string | null;
+  approverName: string | null;
+  decidedById: string | null;
+  decidedByName: string | null;
+  decidedAt: string | null;
+  decisionRemark: string | null;
+  createdAt: string;
+  employee?: { id: string; userId: string; user: { name: string; regionId: string } };
+}

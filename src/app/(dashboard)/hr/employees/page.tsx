@@ -130,7 +130,7 @@ export default function EmployeesPage() {
         description="Everyone you can see in the organization, with their role, team and status."
         actions={
           canOnboard ? (
-            <Button size="sm" render={<Link href="/hr/employees/new" />}>
+            <Button size="sm" nativeButton={false} render={<Link href="/hr/employees/new" />}>
               <UserPlus className="size-4" /> Onboard employee
             </Button>
           ) : null

@@ -224,7 +224,7 @@ export default function OnboardEmployeePage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <Button variant="ghost" size="sm" render={<Link href="/hr/employees" />}>
+      <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/hr/employees" />}>
         <ArrowLeft className="size-4" /> Employees
       </Button>
       <PageHeader title="Onboard employee" description="Creates their IRIS login, employee record and onboarding checklist together." />

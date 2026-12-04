@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
 import { Pencil, Plus } from "lucide-react";
+import { DataTable } from "@/components/data-table/data-table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -88,34 +90,71 @@ export function DesignationsTab() {
     setOpen(true);
   };
 
+  const columns: ColumnDef<Designation>[] = [
+    {
+      accessorKey: "code",
+      header: "Code",
+      cell: ({ row }) => (
+        <span className="inline-flex max-w-[11rem] truncate rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground" title={row.original.code}>
+          {row.original.code}
+        </span>
+      ),
+    },
+    {
+      accessorKey: "name",
+      header: "Designation",
+      cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
+    },
+    {
+      accessorKey: "level",
+      header: "Level",
+      cell: ({ row }) =>
+        row.original.level != null ? (
+          <span className="tabular-nums">Level {row.original.level}</span>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        ),
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: ({ row }) =>
+        row.original.active ? <StatusBadge label="Active" tone="success" /> : <StatusBadge label="Inactive" tone="neutral" />,
+    },
+    {
+      id: "actions",
+      header: () => <span className="sr-only">Actions</span>,
+      cell: ({ row }) => (
+        <div className="flex justify-end">
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={`Edit ${row.original.name}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              openDialog(row.original);
+            }}
+          >
+            <Pencil className="size-4" />
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <Card>
       <CardContent className="space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-sm text-muted-foreground">Job titles used across every branch, ordered by level.</p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-medium">{designations.length} designations</p>
+            <p className="text-xs text-muted-foreground">Job titles used across every branch, ordered by level (1 = most senior).</p>
+          </div>
           <Button size="sm" onClick={() => openDialog()}>
             <Plus className="size-3.5" /> New designation
           </Button>
         </div>
-        {isLoading ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
-        ) : designations.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No designations yet.</p>
-        ) : (
-          <ul className="divide-y rounded-lg border">
-            {designations.map((d) => (
-              <li key={d.id} className="flex items-center gap-3 px-3 py-2.5">
-                <span className="w-16 shrink-0 font-mono text-xs text-muted-foreground">{d.code}</span>
-                <span className="min-w-0 flex-1 truncate text-sm font-medium">{d.name}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">{d.level != null ? `Level ${d.level}` : "No level"}</span>
-                {!d.active ? <StatusBadge label="Inactive" tone="neutral" /> : null}
-                <Button size="icon-sm" variant="ghost" aria-label={`Edit ${d.name}`} onClick={() => openDialog(d)}>
-                  <Pencil className="size-4" />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <DataTable columns={columns} data={designations} isLoading={isLoading} emptyMessage="No designations yet." onRowClick={(d) => openDialog(d)} />
         {open ? <DesignationDialog key={editing?.id ?? "new"} designation={editing} open={open} onOpenChange={setOpen} /> : null}
       </CardContent>
     </Card>

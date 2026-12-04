@@ -84,7 +84,7 @@ export default function CatalogItemsPage() {
         description="Master product/service catalog used by quotations and project BOMs."
         actions={
           <>
-            <Button variant="outline" render={<Link href="/catalog/price-rules" />}>
+            <Button variant="outline" nativeButton={false} render={<Link href="/catalog/price-rules" />}>
               Price rules
             </Button>
             {canEdit ? <CatalogItemFormSheet /> : null}

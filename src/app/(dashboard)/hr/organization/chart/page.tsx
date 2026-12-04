@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GitFork, List, Search, ZoomIn, ZoomOut } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,9 +14,11 @@ import { EmployeeAvatar } from "@/features/hrms/employees/components/employee-av
 import { NativeSelect } from "@/features/hrms/employees/components/profile-fields";
 import { LIFECYCLE_LABELS } from "@/features/hrms/constants";
 import { cn } from "@/lib/utils";
+import { OrgTree, type TreeNode } from "@/features/hrms/organization/components/org-tree";
 import type { OrgChartNode } from "@/types/entities";
 
-type TreeNode = OrgChartNode & { children: TreeNode[]; teamSize: number };
+type View = "tree" | "list";
+const ZOOM_STEPS = [0.5, 0.65, 0.8, 1, 1.15];
 
 // The API returns a flat, scoped list. Anyone whose manager isn't in the list
 // (no manager, or a manager outside your view) becomes a root.
@@ -133,13 +135,20 @@ function NodeRow({
 export default function OrgChartPage() {
   const [departmentId, setDepartmentId] = useState("");
   const [query, setQuery] = useState("");
+  const [view, setView] = useState<View>("tree");
+  const [zoomIndex, setZoomIndex] = useState(3);
   const { data: nodes = [], isLoading } = useOrgChart(departmentId ? { departmentId } : {});
   const { data: departments = [] } = useHrDepartments();
   const roots = useMemo(() => buildTree(nodes), [nodes]);
 
   // null = default view (roots open); otherwise the user's explicit choice.
   const [manual, setManual] = useState<Set<string> | null>(null);
-  const defaultOpen = useMemo(() => new Set(roots.map((r) => r.userId)), [roots]);
+  // Default view: List opens the top level; Tree opens one level when there's a
+  // single head, otherwise shows the top-level row collapsed so it stays readable.
+  const defaultOpen = useMemo(
+    () => (view === "tree" && roots.length > 1 ? new Set<string>() : new Set(roots.map((r) => r.userId))),
+    [roots, view],
+  );
   const searchOpen = useMemo(() => (query.length > 1 ? ancestorsOfMatches(roots, query) : null), [roots, query]);
   const expanded = searchOpen ? new Set([...(manual ?? defaultOpen), ...searchOpen]) : (manual ?? defaultOpen);
 
@@ -150,6 +159,7 @@ export default function OrgChartPage() {
     setManual(next);
   };
   const expandAll = () => setManual(new Set(nodes.map((n) => n.userId)));
+  const isHighlighted = (node: OrgChartNode) => query.length > 1 && matches(node, query);
   const collapseAll = () => setManual(new Set());
 
   return (
@@ -168,6 +178,37 @@ export default function OrgChartPage() {
             options={departments.map((d) => ({ value: d.id, label: d.name }))}
           />
         </div>
+        <div className="flex rounded-lg border p-0.5" role="tablist" aria-label="Chart view">
+          {([
+            { id: "tree", label: "Tree", icon: GitFork },
+            { id: "list", label: "List", icon: List },
+          ] as const).map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={view === id}
+              onClick={() => setView(id)}
+              className={cn(
+                "flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                view === id ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Icon className={cn("size-3.5", id === "tree" && "rotate-180")} /> {label}
+            </button>
+          ))}
+        </div>
+        {view === "tree" ? (
+          <div className="flex items-center rounded-lg border p-0.5">
+            <Button variant="ghost" size="icon-sm" aria-label="Zoom out" disabled={zoomIndex === 0} onClick={() => setZoomIndex((i) => i - 1)}>
+              <ZoomOut className="size-4" />
+            </Button>
+            <span className="w-10 text-center text-xs tabular-nums text-muted-foreground">{Math.round(ZOOM_STEPS[zoomIndex] * 100)}%</span>
+            <Button variant="ghost" size="icon-sm" aria-label="Zoom in" disabled={zoomIndex === ZOOM_STEPS.length - 1} onClick={() => setZoomIndex((i) => i + 1)}>
+              <ZoomIn className="size-4" />
+            </Button>
+          </div>
+        ) : null}
         <Button variant="outline" size="sm" onClick={expandAll}>
           <ChevronsUpDown className="size-3.5" /> Expand all
         </Button>
@@ -185,6 +226,8 @@ export default function OrgChartPage() {
             </div>
           ) : roots.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">No one to show for these filters.</p>
+          ) : view === "tree" ? (
+            <OrgTree roots={roots} expanded={expanded} toggle={toggle} isHighlighted={isHighlighted} zoom={ZOOM_STEPS[zoomIndex]} />
           ) : (
             <ul className="space-y-0.5">
               {roots.map((root) => (

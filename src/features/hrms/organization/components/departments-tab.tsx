@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
-import { Pencil, Plus } from "lucide-react";
+import { Pencil, Plus, Search } from "lucide-react";
+import { DataTable } from "@/components/data-table/data-table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -97,42 +99,102 @@ export function DepartmentsTab() {
   const { data: departments = [], isLoading } = useHrDepartments(true);
   const [editing, setEditing] = useState<HrDepartment | undefined>();
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const openDialog = (department?: HrDepartment) => {
     setEditing(department);
     setOpen(true);
   };
 
+  const rows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return departments;
+    return departments.filter((d) =>
+      [d.code, d.name, d.region?.name ?? "shared"].some((v) => v.toLowerCase().includes(q)),
+    );
+  }, [departments, query]);
+
+  const columns: ColumnDef<HrDepartment>[] = [
+    {
+      accessorKey: "code",
+      header: "Code",
+      cell: ({ row }) => (
+        <span className="inline-flex max-w-[11rem] truncate rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground" title={row.original.code}>
+          {row.original.code}
+        </span>
+      ),
+    },
+    {
+      accessorKey: "name",
+      header: "Department",
+      cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
+    },
+    {
+      id: "branch",
+      header: "Branch",
+      cell: ({ row }) =>
+        row.original.region ? (
+          <span className="text-sm">{row.original.region.name}</span>
+        ) : (
+          <StatusBadge label="Shared" tone="info" />
+        ),
+    },
+    {
+      accessorKey: "headcount",
+      header: () => <span className="block text-right">Headcount</span>,
+      cell: ({ row }) => <span className="block text-right tabular-nums">{row.original.headcount}</span>,
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: ({ row }) =>
+        row.original.active ? <StatusBadge label="Active" tone="success" /> : <StatusBadge label="Inactive" tone="neutral" />,
+    },
+    {
+      id: "actions",
+      header: () => <span className="sr-only">Actions</span>,
+      cell: ({ row }) => (
+        <div className="flex justify-end">
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={`Edit ${row.original.name}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              openDialog(row.original);
+            }}
+          >
+            <Pencil className="size-4" />
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <Card>
       <CardContent className="space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-sm text-muted-foreground">Departments in your branch plus shared ones. Headcount excludes exited employees.</p>
-          <Button size="sm" onClick={() => openDialog()}>
-            <Plus className="size-3.5" /> New department
-          </Button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-medium">{departments.length} departments</p>
+            <p className="text-xs text-muted-foreground">Your branch plus shared ones. Headcount excludes exited employees.</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="relative w-56">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search departments…" className="pl-8" aria-label="Search departments" />
+            </div>
+            <Button size="sm" onClick={() => openDialog()}>
+              <Plus className="size-3.5" /> New department
+            </Button>
+          </div>
         </div>
-        {isLoading ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
-        ) : departments.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No departments yet.</p>
-        ) : (
-          <ul className="divide-y rounded-lg border">
-            {departments.map((d) => (
-              <li key={d.id} className="flex items-center gap-3 px-3 py-2.5">
-                <span className="w-16 shrink-0 font-mono text-xs text-muted-foreground">{d.code}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{d.name}</span>
-                  <span className="block text-xs text-muted-foreground">{d.region?.name ?? "Shared"}</span>
-                </span>
-                <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{d.headcount} people</span>
-                {!d.active ? <StatusBadge label="Inactive" tone="neutral" /> : null}
-                <Button size="icon-sm" variant="ghost" aria-label={`Edit ${d.name}`} onClick={() => openDialog(d)}>
-                  <Pencil className="size-4" />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <DataTable
+          columns={columns}
+          data={rows}
+          isLoading={isLoading}
+          emptyMessage={query ? "No departments match your search." : "No departments yet."}
+          onRowClick={(d) => openDialog(d)}
+        />
         {open ? <DepartmentDialog key={editing?.id ?? "new"} department={editing} open={open} onOpenChange={setOpen} /> : null}
       </CardContent>
     </Card>

@@ -13,7 +13,7 @@ export default function EmployeeProfilePage({ params }: { params: Promise<{ id: 
 
   return (
     <div className="space-y-4">
-      <Button variant="ghost" size="sm" render={<Link href="/hr/employees" />}>
+      <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/hr/employees" />}>
         <ArrowLeft className="size-4" /> Employees
       </Button>
       {isLoading ? (

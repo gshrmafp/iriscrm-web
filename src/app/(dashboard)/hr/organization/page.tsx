@@ -28,7 +28,7 @@ export default function OrganizationPage() {
         title="Organization"
         description="Departments, designations and onboarding checklists."
         actions={
-          <Button variant="outline" size="sm" render={<Link href="/hr/organization/chart" />}>
+          <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/hr/organization/chart" />}>
             <Network className="size-4" /> Org chart
           </Button>
         }
