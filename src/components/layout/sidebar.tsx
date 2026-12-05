@@ -29,6 +29,11 @@ import {
   Camera,
   FilePenLine,
   Settings,
+  Palmtree,
+  CalendarHeart,
+  CalendarRange,
+  PartyPopper,
+  SlidersHorizontal,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/features/auth/AuthProvider";
@@ -96,6 +101,19 @@ const SECTIONS: NavSection[] = [
           { href: "/hr/attendance/log", label: "Punch Log", icon: Camera, permission: HR_PERMISSIONS.ATTENDANCE_TEAM },
           { href: "/hr/attendance/regularizations", label: "Corrections", icon: FilePenLine, permission: HR_PERMISSIONS.ATTENDANCE_SELF },
           { href: "/hr/attendance/settings", label: "Geofences & Shifts", icon: Settings, permission: HR_PERMISSIONS.SHIFT_MANAGE },
+        ],
+      },
+      {
+        id: "hr-leave",
+        label: "Leave",
+        icon: Palmtree,
+        children: [
+          { href: "/hr/leave", label: "My Leave", icon: CalendarHeart, permission: HR_PERMISSIONS.LEAVE_APPLY },
+          { href: "/hr/leave/approvals", label: "Approvals", icon: ListChecks, permission: HR_PERMISSIONS.LEAVE_APPROVE },
+          { href: "/hr/leave/calendar", label: "Team Calendar", icon: CalendarRange, permission: HR_PERMISSIONS.LEAVE_APPLY },
+          { href: "/hr/leave/holidays", label: "Holidays", icon: PartyPopper, permission: HR_PERMISSIONS.LEAVE_APPLY },
+          { href: "/hr/leave/reports", label: "Leave Reports", icon: BarChart3, permission: HR_PERMISSIONS.LEAVE_MANAGE },
+          { href: "/hr/leave/settings", label: "Leave Settings", icon: SlidersHorizontal, permission: HR_PERMISSIONS.LEAVE_MANAGE },
         ],
       },
       {

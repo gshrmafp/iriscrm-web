@@ -533,7 +533,19 @@ export type NotificationType =
   | "FOLLOW_UP_DUE"
   | "FOLLOW_UP_OVERDUE"
   // Shared by Lead and Opportunity @mentions (EntityComment).
-  | "ENTITY_MENTIONED";
+  | "ENTITY_MENTIONED"
+  // HRMS attendance
+  | "ATTENDANCE_PUNCH_OUT_REMINDER"
+  | "ATTENDANCE_MISSED_PUNCH"
+  | "REGULARIZATION_REQUESTED"
+  | "REGULARIZATION_DECIDED"
+  // HRMS leave
+  | "LEAVE_REQUESTED"
+  | "LEAVE_DECIDED"
+  | "LEAVE_CANCELLED"
+  | "COMP_OFF_REQUESTED"
+  | "COMP_OFF_DECIDED"
+  | "LEAVE_APPROVAL_REMINDER";
 
 export interface Notification {
   id: string;
@@ -696,7 +708,7 @@ export interface OnboardingTemplate {
 }
 
 export interface OrgChartNode {
-  employeeId: string;
+  employeeId: string | null;
   userId: string;
   name: string;
   role: Role;
@@ -705,6 +717,10 @@ export interface OrgChartNode {
   designation: { id: string; name: string } | null;
   department: { id: string; name: string } | null;
   region: { id: string; name: string } | null;
+  /** The signed-in user's own card. */
+  isSelf?: boolean;
+  /** A manager above you shown for context only (outside your directory view, no profile link). */
+  context?: boolean;
 }
 
 // ── HRMS attendance ─────────────────────────────────────────────────────────
@@ -720,7 +736,9 @@ export type AttendanceStatus =
   | "MISSED_PUNCH"
   | "REGULARIZED"
   | "ON_LEAVE"
-  | "HOLIDAY";
+  | "HOLIDAY"
+  | "WFH"
+  | "ON_DUTY";
 export type RegularizationStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 
 export interface Geofence {
@@ -841,6 +859,8 @@ export interface MyAttendanceToday {
   openSince: string | null;
   fences: AllowedFence[];
   maxAccuracyM: number;
+  leaveToday?: { requestId: string; code: string; name: string; color: string; weight: number; kind: "LEAVE" | "WFH" | "ON_DUTY" } | null;
+  holidayToday?: { id: string; name: string } | null;
 }
 
 export interface AttendanceMonth {
@@ -875,4 +895,224 @@ export interface RegularizationRequest {
   decisionRemark: string | null;
   createdAt: string;
   employee?: { id: string; userId: string; user: { name: string; regionId: string } };
+}
+
+// ── HRMS leave ──────────────────────────────────────────────────────────────
+
+export type LeaveKind = "PAID" | "UNPAID" | "COMP_OFF" | "PER_EVENT" | "ATTENDANCE";
+export type LeaveSession = "FULL" | "FIRST_HALF" | "SECOND_HALF";
+export type LeaveRequestStatus = "PENDING_MANAGER" | "PENDING_HR" | "APPROVED" | "REJECTED" | "CANCELLED";
+export type LeaveLedgerKind =
+  | "ACCRUAL"
+  | "CARRY_FORWARD"
+  | "LAPSE"
+  | "LEAVE_DEBIT"
+  | "LEAVE_REVERSAL"
+  | "ADJUSTMENT"
+  | "COMP_OFF_CREDIT"
+  | "COMP_OFF_EXPIRY";
+
+export interface LeaveType {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  color: string;
+  kind: LeaveKind;
+  accrualPerMonth: number | null;
+  perRequestDays: number | null;
+  maxCarryForward: number | null;
+  maxBalance: number | null;
+  monthlyCap: number | null;
+  allowHalfDay: boolean;
+  allowNegative: boolean;
+  noticeDays: number;
+  maxBackdatedDays: number;
+  maxConsecutiveDays: number | null;
+  attachmentAfterDays: number | null;
+  gender: Gender | null;
+  minServiceDays: number | null;
+  allowedInProbation: boolean;
+  countNonWorkingDays: boolean;
+  requiresHrApproval: boolean;
+  compOffExpiryDays: number | null;
+  active: boolean;
+  sortOrder: number;
+  tracksBalance: boolean;
+}
+
+export interface LeaveBalance {
+  leaveType: LeaveType;
+  tracksBalance: boolean;
+  opening: number;
+  accrued: number;
+  adjusted: number;
+  used: number;
+  lapsed: number;
+  pending: number;
+  balance: number;
+  available: number;
+}
+
+export interface LeaveBreakdownDay {
+  date: string;
+  weight: number;
+  session: LeaveSession;
+  nonWorking?: "WEEKLY_OFF" | "HOLIDAY";
+  holidayName?: string;
+}
+
+export interface LeavePreview {
+  days: number;
+  breakdown: LeaveBreakdownDay[];
+  available: number | null;
+  balanceAfter: number | null;
+  issue: { code: string; message: string; details: Record<string, unknown> | null } | null;
+}
+
+export interface LeaveRequest {
+  id: string;
+  employeeId: string;
+  leaveTypeId: string;
+  leaveType: LeaveType;
+  fromDate: string;
+  toDate: string;
+  fromSession: LeaveSession;
+  toSession: LeaveSession;
+  days: number;
+  dayBreakdown: LeaveBreakdownDay[];
+  dateLabel: string;
+  reason: string;
+  hasAttachment: boolean;
+  attachmentName: string | null;
+  status: LeaveRequestStatus;
+  managerApproverId: string | null;
+  managerApproverName: string | null;
+  managerDecidedAt: string | null;
+  managerDecidedByName: string | null;
+  managerRemark: string | null;
+  hrDecidedAt: string | null;
+  hrDecidedByName: string | null;
+  hrRemark: string | null;
+  cancelledAt: string | null;
+  cancelledByName: string | null;
+  cancelReason: string | null;
+  /** Branch HR admins who give the final approval (the HR step). */
+  hrApprovers?: { id: string; name: string }[];
+  createdAt: string;
+  employee: {
+    employeeId: string;
+    userId: string;
+    name: string;
+    department: { id: string; name: string } | null;
+    designation: { id: string; name: string } | null;
+    region: { id: string; name: string };
+  };
+}
+
+export interface LeaveInboxItem extends LeaveRequest {
+  canAct: boolean;
+  balance: { available: number; balance: number } | null;
+  teamOverlap: { name: string; leaveType: string; dateLabel: string }[];
+}
+
+export interface CompOffClaim {
+  id: string;
+  workDate: string;
+  days: number;
+  reason: string;
+  status: LeaveRequestStatus;
+  managerApproverId: string | null;
+  managerDecidedAt: string | null;
+  managerRemark: string | null;
+  hrDecidedAt: string | null;
+  hrRemark: string | null;
+  createdAt: string;
+  employee: { employeeId: string; userId: string; name: string; department: string | null };
+  canAct?: boolean;
+}
+
+export interface CompOffEligibleDay {
+  date: string;
+  workedMinutes: number;
+  days: number;
+  reason: "WEEKLY_OFF" | "HOLIDAY";
+  holidayName: string | null;
+}
+
+export interface PageInfo {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface LeaveInbox {
+  leaves: LeaveInboxItem[];
+  compOffs: CompOffClaim[];
+  counts: { leaves: number; compOffs: number };
+  pagination: { leaves: PageInfo; compOffs: PageInfo };
+}
+
+export interface Holiday {
+  id: string;
+  name: string;
+  date: string;
+  year: number;
+  regionId: string | null;
+  region?: { id: string; name: string } | null;
+}
+
+export interface LeaveLedgerEntry {
+  id: string;
+  leaveTypeId: string;
+  leaveType: { id: string; code: string; name: string; color: string };
+  year: number;
+  kind: LeaveLedgerKind;
+  days: number;
+  note: string | null;
+  expiresOn: string | null;
+  createdAt: string;
+  createdByName: string | null;
+}
+
+export interface TeamCalendar extends PageInfo {
+  month: string;
+  /** Totals for the whole list (not just this page). */
+  stats: { people: number; onLeave: number; approvedDays: number; holidays: number };
+  people: {
+    employeeId: string;
+    userId: string;
+    name: string;
+    designation: string | null;
+    department: { id: string; name: string } | null;
+    regionId: string;
+    weeklyOffs: number[];
+    isSelf: boolean;
+    limited: boolean;
+  }[];
+  requests: {
+    id: string;
+    employeeId: string;
+    fromDate: string;
+    toDate: string;
+    status: LeaveRequestStatus;
+    days: number;
+    dayBreakdown: LeaveBreakdownDay[];
+    leaveType: { id: string; code: string; name: string; color: string };
+  }[];
+  holidays: { id: string; name: string; date: string; regionId: string | null }[];
+}
+
+export interface LeaveBalanceReport extends PageInfo {
+  year: number;
+  rows: {
+    employeeId: string;
+    userId: string;
+    name: string;
+    email: string;
+    department: string | null;
+    region: string;
+    balances: (Omit<LeaveBalance, "leaveType"> & { leaveTypeId: string; code: string })[];
+  }[];
 }

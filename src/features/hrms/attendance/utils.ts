@@ -15,6 +15,8 @@ export const ATTENDANCE_STATUS_LABELS: Record<AttendanceStatus, string> = {
   REGULARIZED: "Regularized",
   ON_LEAVE: "On leave",
   HOLIDAY: "Holiday",
+  WFH: "Work from home",
+  ON_DUTY: "On duty",
 };
 
 export function attendanceStatusTone(status: AttendanceStatus) {
@@ -31,8 +33,12 @@ export function attendanceStatusTone(status: AttendanceStatus) {
     case "REGULARIZED":
       return "teal" as const;
     case "ON_LEAVE":
-    case "HOLIDAY":
       return "info" as const;
+    case "HOLIDAY":
+      return "purple" as const;
+    case "WFH":
+    case "ON_DUTY":
+      return "success" as const;
     default:
       return "neutral" as const;
   }
@@ -48,7 +54,9 @@ export const STATUS_CELL_CLASSES: Record<AttendanceStatus, string> = {
   MISSED_PUNCH: "bg-danger/12 text-danger",
   REGULARIZED: "bg-teal/15 text-teal",
   ON_LEAVE: "bg-info/12 text-info",
-  HOLIDAY: "bg-info/12 text-info",
+  HOLIDAY: "bg-purple/12 text-purple",
+  WFH: "bg-success/12 text-success",
+  ON_DUTY: "bg-success/12 text-success",
 };
 
 export const BOARD_STATE_LABELS: Record<BoardState, string> = {

@@ -18,7 +18,9 @@ const CELL: Record<AttendanceStatus, { cell: string; dot: string }> = {
   REGULARIZED: { cell: "bg-teal/10 text-teal", dot: "bg-teal" },
   WEEKLY_OFF: { cell: "text-muted-foreground", dot: "bg-muted-foreground/40" },
   ON_LEAVE: { cell: "bg-info/10 text-info", dot: "bg-info" },
-  HOLIDAY: { cell: "bg-info/10 text-info", dot: "bg-info" },
+  HOLIDAY: { cell: "bg-purple/10 text-purple", dot: "bg-purple" },
+  WFH: { cell: "bg-success/10 text-success", dot: "bg-success" },
+  ON_DUTY: { cell: "bg-success/10 text-success", dot: "bg-success" },
 };
 export const STATUS_DOT_CLASSES = Object.fromEntries(Object.entries(CELL).map(([k, v]) => [k, v.dot])) as Record<AttendanceStatus, string>;
 

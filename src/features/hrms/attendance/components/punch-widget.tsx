@@ -14,6 +14,7 @@ import {
   LogOut,
   MapPin,
   MapPinOff,
+  Palmtree,
   RefreshCcw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -209,6 +210,19 @@ export function PunchWidget() {
             <span className="text-base font-semibold tabular-nums">{isIn ? "—" : formatTime(lastOut)}</span>
           </div>
         </div>
+
+        {data.leaveToday || data.holidayToday ? (
+          <div className="flex items-center gap-2.5 rounded-lg border border-info/30 bg-info/5 px-3.5 py-2.5 text-sm text-info">
+            <Palmtree className="size-4 shrink-0" />
+            <span className="flex-1">
+              {data.leaveToday
+                ? data.leaveToday.kind === "LEAVE"
+                  ? `You're on approved ${data.leaveToday.name}${data.leaveToday.weight < 1 ? " for half the day" : " today"}.${data.leaveToday.weight < 1 ? "" : " A punch is still recorded if you work."}`
+                  : `Approved ${data.leaveToday.name} today — you can punch from anywhere.`
+                : `Today is a holiday: ${data.holidayToday!.name}.`}
+            </span>
+          </div>
+        ) : null}
 
         <div
           className={cn(

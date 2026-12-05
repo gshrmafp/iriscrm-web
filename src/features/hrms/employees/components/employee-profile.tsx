@@ -12,6 +12,7 @@ import { Field, FieldGrid } from "@/features/hrms/employees/components/profile-f
 import { StatutoryPanel } from "@/features/hrms/employees/components/statutory-panel";
 import { DocumentsPanel } from "@/features/hrms/employees/components/documents-panel";
 import { HistoryPanel } from "@/features/hrms/employees/components/history-panel";
+import { EmployeeLeavePanel } from "@/features/hrms/leave/components/employee-leave-panel";
 import { OnboardingPanel } from "@/features/hrms/onboarding/components/onboarding-panel";
 import { useOnboardingChecklist } from "@/features/hrms/onboarding/hooks";
 import { EMPLOYMENT_TYPE_LABELS, GENDER_LABELS, LIFECYCLE_LABELS, formatHrDate } from "@/features/hrms/constants";
@@ -31,6 +32,8 @@ export function EmployeeProfile({ employee }: { employee: Employee }) {
   const { user } = useAuth();
   const { has } = useMyPermissions();
   const isSelf = user?.id === employee.userId;
+  // Balances: self, HR, or a manager above them (the API checks the reporting line).
+  const canSeeLeave = isSelf || has(HR_PERMISSIONS.LEAVE_MANAGE) || has(HR_PERMISSIONS.LEAVE_APPROVE);
   const canManage = has(HR_PERMISSIONS.EMPLOYEE_MANAGE);
   // The API only serves statutory details and documents to the employee
   // themselves or to HR; managers see profile + history only.
@@ -85,6 +88,7 @@ export function EmployeeProfile({ employee }: { employee: Employee }) {
           ) : null}
           {canSeePrivate ? <TabsTrigger value="statutory">Bank & statutory</TabsTrigger> : null}
           {canSeePrivate ? <TabsTrigger value="documents">Documents</TabsTrigger> : null}
+          {canSeeLeave ? <TabsTrigger value="leave">Leave</TabsTrigger> : null}
           <TabsTrigger value="history">History</TabsTrigger>
         </TabsList>
 
@@ -148,6 +152,11 @@ export function EmployeeProfile({ employee }: { employee: Employee }) {
         {canSeePrivate ? (
           <TabsContent value="documents" className="mt-4">
             <DocumentsPanel employeeId={id} canManage={canManage} />
+          </TabsContent>
+        ) : null}
+        {canSeeLeave ? (
+          <TabsContent value="leave" className="mt-4">
+            <EmployeeLeavePanel userId={employee.userId} canAdjust={!isSelf && has(HR_PERMISSIONS.LEAVE_MANAGE)} />
           </TabsContent>
         ) : null}
         <TabsContent value="history" className="mt-4">

@@ -9,7 +9,13 @@ import {
   Bell,
   CalendarClock,
   CheckCircle2,
+  Clock,
+  FilePenLine,
+  Fingerprint,
+  Inbox,
   MessageSquare,
+  Palmtree,
+  XCircle,
   Paperclip,
   RefreshCw,
   UserPlus,
@@ -34,6 +40,30 @@ const TYPE_ICON: Record<Notification["type"], typeof UserPlus> = {
   FOLLOW_UP_DUE: CalendarClock,
   FOLLOW_UP_OVERDUE: AlertTriangle,
   ENTITY_MENTIONED: AtSign,
+  ATTENDANCE_PUNCH_OUT_REMINDER: Clock,
+  ATTENDANCE_MISSED_PUNCH: Fingerprint,
+  REGULARIZATION_REQUESTED: FilePenLine,
+  REGULARIZATION_DECIDED: FilePenLine,
+  LEAVE_REQUESTED: Palmtree,
+  LEAVE_DECIDED: Palmtree,
+  LEAVE_CANCELLED: XCircle,
+  COMP_OFF_REQUESTED: Palmtree,
+  COMP_OFF_DECIDED: Palmtree,
+  LEAVE_APPROVAL_REMINDER: Inbox,
+};
+
+// HR notifications open a page rather than a single record.
+const TYPE_ROUTE: Partial<Record<Notification["type"], string>> = {
+  ATTENDANCE_PUNCH_OUT_REMINDER: "/hr/attendance",
+  ATTENDANCE_MISSED_PUNCH: "/hr/attendance",
+  REGULARIZATION_REQUESTED: "/hr/attendance/regularizations",
+  REGULARIZATION_DECIDED: "/hr/attendance/regularizations",
+  LEAVE_REQUESTED: "/hr/leave/approvals",
+  LEAVE_DECIDED: "/hr/leave",
+  LEAVE_CANCELLED: "/hr/leave/calendar",
+  COMP_OFF_REQUESTED: "/hr/leave/approvals",
+  COMP_OFF_DECIDED: "/hr/leave",
+  LEAVE_APPROVAL_REMINDER: "/hr/leave/approvals",
 };
 
 // entityType/entityId always point at the navigable parent record now (see
@@ -46,6 +76,8 @@ const ENTITY_ROUTE: Record<string, string> = {
 };
 
 function targetHref(notification: Notification): string | undefined {
+  const page = TYPE_ROUTE[notification.type];
+  if (page) return page;
   const base = ENTITY_ROUTE[notification.entityType];
   return base ? `${base}/${notification.entityId}` : undefined;
 }
@@ -53,7 +85,7 @@ function targetHref(notification: Notification): string | undefined {
 export function NotificationItem({ notification }: { notification: Notification }) {
   const router = useRouter();
   const markRead = useMarkNotificationRead();
-  const Icon = TYPE_ICON[notification.type];
+  const Icon = TYPE_ICON[notification.type] ?? Bell;
   const unread = !notification.readAt;
   const href = targetHref(notification);
 

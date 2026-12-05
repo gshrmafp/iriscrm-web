@@ -8,6 +8,7 @@ import { TodayPunchesCard } from "@/features/hrms/attendance/components/today-pu
 import { MonthlySummaryCard } from "@/features/hrms/attendance/components/monthly-summary-card";
 import { CorrectionRequestsCard } from "@/features/hrms/attendance/components/correction-requests-card";
 import { RegularizeDialog } from "@/features/hrms/attendance/components/regularize-dialog";
+import { LeaveBalanceSummaryCard } from "@/features/hrms/leave/components/leave-balance-summary-card";
 import { useMyMonth } from "@/features/hrms/attendance/hooks";
 import { currentMonth, formatShortDate, shiftMonth } from "@/features/hrms/attendance/utils";
 import type { AttendanceDay } from "@/types/entities";
@@ -51,6 +52,7 @@ export default function MyAttendancePage() {
             onSelect={setSelected}
             onCorrect={() => setRegularizeOpen(true)}
           />
+          <LeaveBalanceSummaryCard />
           <CorrectionRequestsCard onRequest={() => setRegularizeOpen(true)} />
         </div>
       </div>

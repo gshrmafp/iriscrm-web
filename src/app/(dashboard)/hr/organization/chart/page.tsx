@@ -2,19 +2,20 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GitFork, List, Search, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GitFork, List, LocateFixed, Search, ZoomIn, ZoomOut } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge, employeeStatusTone } from "@/components/status-badge";
-import { useOrgChart, useHrDepartments } from "@/features/hrms/organization/hooks";
+import { useOrgChart } from "@/features/hrms/organization/hooks";
 import { EmployeeAvatar } from "@/features/hrms/employees/components/employee-avatar";
-import { NativeSelect } from "@/features/hrms/employees/components/profile-fields";
 import { LIFECYCLE_LABELS } from "@/features/hrms/constants";
 import { cn } from "@/lib/utils";
+import { ROLES } from "@/lib/permissions";
 import { OrgTree, type TreeNode } from "@/features/hrms/organization/components/org-tree";
+import { DepartmentFilter } from "@/features/hrms/organization/components/department-filter";
 import type { OrgChartNode } from "@/types/entities";
 
 type View = "tree" | "list";
@@ -69,6 +70,19 @@ function ancestorsOfMatches(roots: TreeNode[], query: string): Set<string> {
   return open;
 }
 
+// Your managers, nearest first, so the default view opens the path down to you.
+function selfPath(nodes: OrgChartNode[]): string[] {
+  const byId = new Map(nodes.map((n) => [n.userId, n]));
+  const self = nodes.find((n) => n.isSelf);
+  const path: string[] = [];
+  let current = self?.reportingToId ? byId.get(self.reportingToId) : undefined;
+  while (current && !path.includes(current.userId)) {
+    path.push(current.userId);
+    current = current.reportingToId ? byId.get(current.reportingToId) : undefined;
+  }
+  return path;
+}
+
 function NodeRow({
   node,
   depth,
@@ -87,7 +101,11 @@ function NodeRow({
   return (
     <li>
       <div
-        className={cn("flex items-center gap-2 rounded-lg py-1.5 pr-2 transition-colors hover:bg-muted/60", highlighted && "bg-primary/10")}
+        className={cn(
+        "flex items-center gap-2 rounded-lg py-1.5 pr-2 transition-colors hover:bg-muted/60",
+        node.isSelf && "bg-primary/[0.06]",
+        highlighted && "bg-primary/10",
+      )}
         style={{ paddingLeft: `${depth * 22 + 4}px` }}
       >
         {node.children.length > 0 ? (
@@ -104,18 +122,30 @@ function NodeRow({
           <span className="size-6 shrink-0" />
         )}
         <EmployeeAvatar name={node.name} size="sm" />
-        <Link href={`/hr/employees/${node.userId}`} className="min-w-0 flex-1 hover:underline">
-          <span className="block truncate text-sm font-medium">{node.name}</span>
-          <span className="block truncate text-xs text-muted-foreground">
-            {[node.designation?.name, node.department?.name, node.region?.name].filter(Boolean).join(" · ") || node.userId}
-          </span>
-        </Link>
+        {node.context ? (
+          <div className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-medium">{node.name}</span>
+            <span className="block truncate text-xs text-muted-foreground">
+              {[node.designation?.name ?? ROLES[node.role]?.label, node.department?.name, node.region?.name].filter(Boolean).join(" · ") || "Manager"}
+            </span>
+          </div>
+        ) : (
+          <Link href={`/hr/employees/${node.userId}`} className="min-w-0 flex-1 hover:underline">
+            <span className="block truncate text-sm font-medium">{node.name}</span>
+            <span className="block truncate text-xs text-muted-foreground">
+              {[node.designation?.name ?? ROLES[node.role]?.label, node.department?.name, node.region?.name].filter(Boolean).join(" · ") || node.userId}
+            </span>
+          </Link>
+        )}
+        {node.isSelf ? (
+          <span className="shrink-0 rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-foreground">You</span>
+        ) : null}
         {node.lifecycleStatus !== "CONFIRMED" ? (
           <span className="hidden sm:inline">
             <StatusBadge label={LIFECYCLE_LABELS[node.lifecycleStatus]} tone={employeeStatusTone(node.lifecycleStatus)} />
           </span>
         ) : null}
-        {node.teamSize > 0 ? (
+        {node.teamSize > 0 && !node.context ? (
           <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground" title="Everyone in their reporting line">
             {node.teamSize}
           </span>
@@ -138,17 +168,24 @@ export default function OrgChartPage() {
   const [view, setView] = useState<View>("tree");
   const [zoomIndex, setZoomIndex] = useState(3);
   const { data: nodes = [], isLoading } = useOrgChart(departmentId ? { departmentId } : {});
-  const { data: departments = [] } = useHrDepartments();
   const roots = useMemo(() => buildTree(nodes), [nodes]);
+  const managersAbove = useMemo(() => selfPath(nodes), [nodes]);
+  const hasContext = nodes.some((n) => n.context);
+  const hasSelf = nodes.some((n) => n.isSelf);
+  // Scroll to your card once the chart loads, and again on "My position".
+  const [focusClicks, setFocusClicks] = useState(0);
+  const focusSignal = (hasSelf ? 1 : 0) + focusClicks;
 
   // null = default view (roots open); otherwise the user's explicit choice.
   const [manual, setManual] = useState<Set<string> | null>(null);
   // Default view: List opens the top level; Tree opens one level when there's a
   // single head, otherwise shows the top-level row collapsed so it stays readable.
-  const defaultOpen = useMemo(
-    () => (view === "tree" && roots.length > 1 ? new Set<string>() : new Set(roots.map((r) => r.userId))),
-    [roots, view],
-  );
+  // Your managers are always open so you can see your place in the chart.
+  const defaultOpen = useMemo(() => {
+    const open = view === "tree" && roots.length > 1 ? new Set<string>() : new Set(roots.map((r) => r.userId));
+    managersAbove.forEach((id) => open.add(id));
+    return open;
+  }, [roots, view, managersAbove]);
   const searchOpen = useMemo(() => (query.length > 1 ? ancestorsOfMatches(roots, query) : null), [roots, query]);
   const expanded = searchOpen ? new Set([...(manual ?? defaultOpen), ...searchOpen]) : (manual ?? defaultOpen);
 
@@ -161,23 +198,28 @@ export default function OrgChartPage() {
   const expandAll = () => setManual(new Set(nodes.map((n) => n.userId)));
   const isHighlighted = (node: OrgChartNode) => query.length > 1 && matches(node, query);
   const collapseAll = () => setManual(new Set());
+  const showMe = () => {
+    setQuery("");
+    setManual(null);
+    setFocusClicks((n) => n + 1);
+  };
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Org chart" description="Reporting lines across the people you can see. Numbers show everyone in a person's reporting line." />
+      <PageHeader
+        title="Org chart"
+        description={
+          hasContext
+            ? "Your reporting line up to the top, plus the people you can see. Numbers show everyone in a person's reporting line."
+            : "Reporting lines across the people you can see. Numbers show everyone in a person's reporting line."
+        }
+      />
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-56 flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a person or designation…" className="pl-8" />
         </div>
-        <div className="w-52">
-          <NativeSelect
-            value={departmentId}
-            onChange={setDepartmentId}
-            placeholder="All departments"
-            options={departments.map((d) => ({ value: d.id, label: d.name }))}
-          />
-        </div>
+        <DepartmentFilter value={departmentId} onChange={setDepartmentId} />
         <div className="flex rounded-lg border p-0.5" role="tablist" aria-label="Chart view">
           {([
             { id: "tree", label: "Tree", icon: GitFork },
@@ -209,6 +251,11 @@ export default function OrgChartPage() {
             </Button>
           </div>
         ) : null}
+        {hasSelf ? (
+          <Button variant="outline" size="sm" onClick={showMe}>
+            <LocateFixed className="size-3.5" /> My position
+          </Button>
+        ) : null}
         <Button variant="outline" size="sm" onClick={expandAll}>
           <ChevronsUpDown className="size-3.5" /> Expand all
         </Button>
@@ -227,7 +274,30 @@ export default function OrgChartPage() {
           ) : roots.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">No one to show for these filters.</p>
           ) : view === "tree" ? (
-            <OrgTree roots={roots} expanded={expanded} toggle={toggle} isHighlighted={isHighlighted} zoom={ZOOM_STEPS[zoomIndex]} />
+            <div className="space-y-3">
+              {hasSelf ? (
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="size-3 rounded border-2 border-primary bg-primary/10" /> You
+                  </span>
+                  {managersAbove.length ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="size-3 rounded border border-dashed border-muted-foreground/60 bg-muted" />
+                      {managersAbove.length === 1 ? "Your manager" : `Your reporting line (${managersAbove.length} levels above you)`}
+                    </span>
+                  ) : null}
+                  {hasContext ? <span className="text-muted-foreground/80">Dashed cards are shown for reference — their profiles aren&apos;t in your view.</span> : null}
+                </div>
+              ) : null}
+              <OrgTree
+                roots={roots}
+                expanded={expanded}
+                toggle={toggle}
+                isHighlighted={isHighlighted}
+                zoom={ZOOM_STEPS[zoomIndex]}
+                focusSignal={view === "tree" ? focusSignal : 0}
+              />
+            </div>
           ) : (
             <ul className="space-y-0.5">
               {roots.map((root) => (

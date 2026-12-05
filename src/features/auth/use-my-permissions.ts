@@ -16,6 +16,10 @@ export const HR_PERMISSIONS = {
   ATTENDANCE_TEAM: "hr.attendance.team",
   ATTENDANCE_MANAGE: "hr.attendance.manage",
   SHIFT_MANAGE: "hr.shift.manage",
+  LEAVE_APPLY: "hr.leave.apply",
+  LEAVE_APPROVE: "hr.leave.approve",
+  LEAVE_MANAGE: "hr.leave.manage",
+  HOLIDAY_MANAGE: "hr.holiday.manage",
   SETTINGS_MANAGE: "hr.settings.manage",
 } as const;
 
