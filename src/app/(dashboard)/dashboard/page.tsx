@@ -1,14 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Users, Target, Wallet, TrendingUp, Layers, Radio, Trophy } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { StatusBadge } from "@/components/status-badge";
 import { DateRangeFilter, type DateRangeValue } from "@/components/dashboard/date-range-filter";
 import {
@@ -19,32 +17,17 @@ import {
   relativeTime,
 } from "@/components/dashboard/stat-primitives";
 import { useAuth } from "@/features/auth/AuthProvider";
-import { useLeadJourneySummary, useLeads, useTeamPerformance } from "@/features/leads/hooks";
+import { useLeadJourneySummary, useLeads } from "@/features/leads/hooks";
+import {
+  TeamPerformanceTable,
+  useTeamPerformanceRoster,
+  type TeamPerformanceRosterRow,
+} from "@/features/leads/components/team-performance-table";
 import { useOpportunities, useOpportunityPipelineSummary } from "@/features/opportunities/hooks";
-import { useUserDirectory } from "@/features/identity/hooks";
-import type { JourneyRecentLead, JourneyStageSummary, TeamPerformanceRow } from "@/features/leads/api";
+import type { JourneyRecentLead, JourneyStageSummary } from "@/features/leads/api";
 import { isManagerOrAbove } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import type { LeadStageFilter } from "@/types/entities";
-
-const STAGE_ORDER: LeadStageFilter[] = [
-  "NEW_LEAD",
-  "CONTACTED",
-  "QUALIFIED",
-  "QUOTATION",
-  "MEETING",
-  "PURCHASE_ORDER",
-  "LOST",
-];
-
-function initials(name: string) {
-  return name
-    .split(" ")
-    .map((p) => p[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
-}
 
 // Per-stage presentation for the 7-stage Lead Journey breakdown — mirrors
 // the same labels/tones used on the Leads list (leads/page.tsx's
@@ -147,59 +130,35 @@ function StageRecentLeadsCard({ stage }: { stage: JourneyStageSummary }) {
   );
 }
 
-function TeamPerformanceSection({
-  rows,
-  nameFor,
-}: {
-  rows: TeamPerformanceRow[];
-  nameFor: (id: string) => string;
-}) {
-  const router = useRouter();
+const TEAM_PREVIEW_ROWS = 10;
+
+// First 10 people on the Dashboard; "View all" / "View more" open the full,
+// paginated page with the same date range.
+function TeamPerformanceSection({ rows, dateRange }: { rows: TeamPerformanceRosterRow[]; dateRange: DateRangeValue }) {
+  const query = new URLSearchParams(
+    Object.entries(dateRange).filter((entry): entry is [string, string] => Boolean(entry[1])),
+  ).toString();
+  const href = `/dashboard/team-performance${query ? `?${query}` : ""}`;
+  const hidden = rows.length - TEAM_PREVIEW_ROWS;
 
   return (
     <SectionCard
       title="Team performance"
       icon={Trophy}
       action={
-        <Button type="button" variant="ghost" size="sm" onClick={() => router.push("/leads")}>
+        <Link href={href} className={buttonVariants({ variant: "ghost", size: "sm" })}>
           View all →
-        </Button>
+        </Link>
       }
     >
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Sales Executive</TableHead>
-            {STAGE_ORDER.map((stage) => (
-              <TableHead key={stage}>{STAGE_META[stage].label}</TableHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((row) => {
-            const name = nameFor(row.ownerId);
-            return (
-              <TableRow
-                key={row.ownerId}
-                className="group/row cursor-pointer"
-                onClick={() => router.push(`/leads?ownerId=${row.ownerId}`)}
-              >
-                <TableCell>
-                  <div className="flex items-center gap-2.5">
-                    <Avatar size="sm" className="transition-transform duration-200 group-hover/row:scale-105">
-                      <AvatarFallback>{initials(name)}</AvatarFallback>
-                    </Avatar>
-                    <span className="font-medium">{name}</span>
-                  </div>
-                </TableCell>
-                {STAGE_ORDER.map((stage) => (
-                  <TableCell key={stage}>{row.counts[stage] ?? 0}</TableCell>
-                ))}
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
+      <TeamPerformanceTable rows={rows.slice(0, TEAM_PREVIEW_ROWS)} />
+      {hidden > 0 ? (
+        <div className="mt-3 flex justify-center border-t pt-3">
+          <Link href={href} className={buttonVariants({ variant: "outline", size: "sm" })}>
+            View more · {hidden} more {hidden === 1 ? "person" : "people"}
+          </Link>
+        </div>
+      ) : null}
     </SectionCard>
   );
 }
@@ -248,33 +207,10 @@ export default function DashboardPage() {
     dateTo: dateRange.dateTo,
   });
 
-  const { data: teamPerformance = [] } = useTeamPerformance(
+  const { rows: teamPerformanceRows } = useTeamPerformanceRoster(
     { dateFrom: dateRange.dateFrom, dateTo: dateRange.dateTo },
     { enabled: isManager },
   );
-  const { data: users = [] } = useUserDirectory();
-  const nameFor = useMemo(() => {
-    const map = new Map(users.map((u) => [u.id, u.name] as const));
-    return (id: string) => map.get(id) ?? id;
-  }, [users]);
-
-  // Full roster, not just owners who already have a lead: union every Sales
-  // Executive in scope with anyone appearing in the counts data (e.g. a
-  // manager who owns a lead directly), defaulting missing counts to zero.
-  const teamPerformanceRows = useMemo(() => {
-    const countsByOwner = new Map(teamPerformance.map((row) => [row.ownerId, row.counts] as const));
-    const zeroCounts = Object.fromEntries(STAGE_ORDER.map((stage) => [stage, 0])) as Record<
-      LeadStageFilter,
-      number
-    >;
-    const rosterIds = new Set([
-      ...users.filter((u) => u.role === "SALES_EXECUTIVE").map((u) => u.id),
-      ...teamPerformance.map((row) => row.ownerId),
-    ]);
-    return Array.from(rosterIds)
-      .map((ownerId) => ({ ownerId, counts: countsByOwner.get(ownerId) ?? zeroCounts }))
-      .sort((a, b) => nameFor(a.ownerId).localeCompare(nameFor(b.ownerId)));
-  }, [users, teamPerformance, nameFor]);
 
   const openLeads = newLeadsPage?.total ?? 0;
   const openOpportunitiesCount = pipelineSummary?.openCount ?? 0;
@@ -369,7 +305,7 @@ export default function DashboardPage() {
       </div>
 
       {isManager && teamPerformanceRows.length > 0 ? (
-        <TeamPerformanceSection rows={teamPerformanceRows} nameFor={nameFor} />
+        <TeamPerformanceSection rows={teamPerformanceRows} dateRange={dateRange} />
       ) : null}
     </div>
   );
