@@ -30,6 +30,7 @@ import {
   WEEKDAYS_SHORT,
   formatDistance,
   formatDuration,
+  formatDurationLive,
   formatTime,
   minute12Label,
   nearestFence,
@@ -198,7 +199,7 @@ export function PunchWidget() {
               <Clock className="size-4 text-muted-foreground" />
               <span className="leading-tight">
                 <span className="block text-[11px] text-muted-foreground">Worked</span>
-                <span className="block text-sm font-semibold tabular-nums">{formatDuration(workedToday)}</span>
+                <span className="block text-sm font-semibold tabular-nums">{isIn ? formatDurationLive(workedToday) : formatDuration(workedToday)}</span>
               </span>
             </span>
           </div>

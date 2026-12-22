@@ -4,7 +4,7 @@ import { CalendarDays, Clock, Hourglass, LogIn, LogOut } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/status-badge";
 import { useTodayLive } from "@/features/hrms/attendance/components/use-today-live";
-import { ATTENDANCE_STATUS_LABELS, attendanceStatusTone, formatDuration, formatLate, formatTime } from "@/features/hrms/attendance/utils";
+import { ATTENDANCE_STATUS_LABELS, attendanceStatusTone, formatDuration, formatLate, formatTime, formatDurationLive } from "@/features/hrms/attendance/utils";
 import { cn } from "@/lib/utils";
 
 const TONES = {
@@ -37,7 +37,7 @@ export function AttendanceKpis() {
   return (
     <div className="grid grid-cols-2 divide-y rounded-xl border bg-card shadow-xs sm:grid-cols-3 sm:divide-y-0 lg:grid-cols-5 lg:divide-x">
       <Kpi icon={Clock} tone="green" label="Worked">
-        {formatDuration(workedToday)}
+        {isIn ? formatDurationLive(workedToday) : formatDuration(workedToday)}
       </Kpi>
       <Kpi icon={LogIn} tone="indigo" label="First In">
         {formatTime(day?.firstInAt ?? data.openSince)}
