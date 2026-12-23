@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ImageOff, LogIn, LogOut, ShieldAlert, Bot } from "lucide-react";
+import { ImageOff, ShieldAlert, Bot } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { StatusBadge } from "@/components/status-badge";
 import { useSelfieUrl } from "@/features/hrms/attendance/hooks";
@@ -14,13 +14,13 @@ export function SelfieThumb({ punch, size = 40, onOpen }: { punch: AttendancePun
   const style = { width: size, height: size };
   if (!punch.hasSelfie || failed) {
     return (
-      <span style={style} className="flex shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground" title={punch.selfiePurgedAt ? "Selfie removed after the retention period" : "No selfie"}>
+      <span style={style} className="flex shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground" title={punch.selfiePurgedAt ? "Selfie removed after the retention period" : "No selfie"}>
         {punch.source === "SYSTEM" ? <Bot className="size-4" /> : <ImageOff className="size-4" />}
       </span>
     );
   }
   return (
-    <button type="button" onClick={onOpen} style={style} className="shrink-0 overflow-hidden rounded-lg bg-muted ring-offset-2 hover:ring-2 hover:ring-primary/40" aria-label="View selfie">
+    <button type="button" onClick={onOpen} style={style} className="shrink-0 overflow-hidden rounded-md bg-muted ring-offset-2 hover:ring-2 hover:ring-primary/40" aria-label="View selfie">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {url ? <img src={url} alt="" className="size-full object-cover" /> : null}
     </button>
@@ -38,7 +38,7 @@ export function SelfieLightbox({ punch, onClose }: { punch: AttendancePunch | nu
             {punch?.type === "IN" ? "Punch in" : "Punch out"} {punch ? formatTime(punch.punchedAt) : ""}
           </DialogTitle>
         </DialogHeader>
-        <div className="aspect-[4/3] overflow-hidden rounded-xl bg-muted">
+        <div className="aspect-[4/3] overflow-hidden rounded-md bg-muted">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {url ? <img src={url} alt="Punch selfie" className="size-full object-cover" /> : null}
         </div>
@@ -83,14 +83,9 @@ export function PunchList({ punches, compact = false }: { punches: AttendancePun
         {punches.map((punch) => (
           <li key={punch.id} className={cn("flex items-center gap-3 px-3", compact ? "py-1.5" : "py-2")}>
             <SelfieThumb punch={punch} size={compact ? 32 : 44} onOpen={() => setOpen(punch)} />
-            <span
-              className={cn(
-                "inline-flex w-12 shrink-0 items-center justify-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase",
-                punch.type === "IN" ? "bg-success/10 text-success" : "bg-danger/10 text-danger",
-              )}
-            >
-              {punch.type === "IN" ? <LogIn className="size-3" /> : <LogOut className="size-3" />}
-              {punch.type}
+            <span className="inline-flex w-10 shrink-0 items-center gap-1.5 text-[13px] font-medium">
+              <span aria-hidden className={cn("size-1.5 rounded-full", punch.type === "IN" ? "bg-success-solid" : "bg-danger-solid")} />
+              {punch.type === "IN" ? "In" : "Out"}
             </span>
             <span className="w-20 shrink-0 text-sm font-medium tabular-nums">{formatTime(punch.punchedAt)}</span>
             <div className="min-w-0 flex-1 truncate">

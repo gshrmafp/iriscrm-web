@@ -57,7 +57,7 @@ export function Combobox({
     >
       <ComboboxPrimitive.InputGroup
         className={cn(
-          "relative flex h-9 w-full items-center rounded-lg border border-input bg-transparent text-sm transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30",
+          "relative flex h-9 w-full items-center rounded-md border border-input bg-card text-sm transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30",
           className,
         )}
       >
@@ -83,7 +83,7 @@ export function Combobox({
 
       <ComboboxPrimitive.Portal>
         <ComboboxPrimitive.Positioner className="isolate z-50 outline-none" sideOffset={4}>
-          <ComboboxPrimitive.Popup className="w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95">
+          <ComboboxPrimitive.Popup className="w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-popover duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95">
             <ComboboxPrimitive.Empty className="py-6 text-center text-sm text-muted-foreground empty:hidden">
               {emptyMessage}
             </ComboboxPrimitive.Empty>

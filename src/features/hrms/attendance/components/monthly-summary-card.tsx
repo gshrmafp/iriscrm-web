@@ -1,11 +1,11 @@
 "use client";
 
-import { CalendarCheck, CalendarX, CalendarX2, ChartColumn, Clock, Contrast, RefreshCw } from "lucide-react";
+import { CalendarRange } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/status-badge";
 import { CardTitleRow } from "@/features/hrms/attendance/components/punch-widget";
-import { MonthGrid } from "@/features/hrms/attendance/components/month-grid";
+import { MonthGrid, MonthSummaryStrip } from "@/features/hrms/attendance/components/month-grid";
 import {
   ATTENDANCE_STATUS_LABELS,
   attendanceStatusTone,
@@ -15,17 +15,7 @@ import {
   formatTime,
   monthLabel,
 } from "@/features/hrms/attendance/utils";
-import { cn } from "@/lib/utils";
-import type { AttendanceDay, AttendanceMonth, AttendanceStatus } from "@/types/entities";
-
-const TILES: { status: AttendanceStatus; icon: typeof Clock; cls: string }[] = [
-  { status: "PRESENT", icon: CalendarCheck, cls: "text-success" },
-  { status: "LATE", icon: Clock, cls: "text-warning-foreground dark:text-warning" },
-  { status: "HALF_DAY", icon: Contrast, cls: "text-purple" },
-  { status: "ABSENT", icon: CalendarX, cls: "text-danger" },
-  { status: "MISSED_PUNCH", icon: CalendarX2, cls: "text-pink-600 dark:text-pink-400" },
-  { status: "REGULARIZED", icon: RefreshCw, cls: "text-teal" },
-];
+import type { AttendanceDay, AttendanceMonth } from "@/types/entities";
 
 export function MonthlySummaryCard({
   month,
@@ -45,24 +35,17 @@ export function MonthlySummaryCard({
   return (
     <Card className="gap-0 overflow-hidden py-0">
       <CardTitleRow
-        icon={ChartColumn}
-        title="Monthly Summary"
+        icon={CalendarRange}
+        title="Monthly summary"
+        subtitle={monthLabel(month)}
         right={
-          <span className="text-sm text-muted-foreground">
-            {monthLabel(month)} · {formatDuration(data?.workedMinutes ?? 0)} worked
+          <span className="text-[13px] text-muted-foreground">
+            <span className="font-semibold tabular-nums text-foreground">{formatDuration(data?.workedMinutes ?? 0)}</span> worked
           </span>
         }
       />
       <div className="space-y-4 p-5">
-        <div className="grid grid-cols-3 divide-x divide-y overflow-hidden rounded-lg border sm:grid-cols-6 sm:divide-y-0">
-          {TILES.map(({ status, icon: Icon, cls }) => (
-            <div key={status} className="flex flex-col items-center gap-0.5 px-2 py-2.5 text-center">
-              <Icon className={cn("size-5", cls)} />
-              <p className="text-lg font-semibold tabular-nums">{data?.summary[status] ?? 0}</p>
-              <p className="truncate text-xs text-muted-foreground">{ATTENDANCE_STATUS_LABELS[status]}</p>
-            </div>
-          ))}
-        </div>
+        <MonthSummaryStrip summary={data?.summary} />
         <MonthGrid
           month={month}
           days={data?.days ?? []}
@@ -74,7 +57,7 @@ export function MonthlySummaryCard({
           selectedDate={selected?.date}
         />
         {selected ? (
-          <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/30 px-3.5 py-2.5 text-sm">
+          <div className="flex flex-wrap items-center gap-3 rounded-md border bg-muted/40 px-3.5 py-2.5 text-sm">
             <div className="min-w-0 flex-1">
               <p className="font-medium">{formatDayLabel(selected.date)}</p>
               <p className="text-xs text-muted-foreground">

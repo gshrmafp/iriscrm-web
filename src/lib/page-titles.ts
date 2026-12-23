@@ -8,6 +8,7 @@ const ROUTE_TITLES: { prefix: string; label: string }[] = [
   { prefix: "/admin/users", label: "Users" },
   { prefix: "/admin/permissions", label: "Permissions" },
   { prefix: "/admin/picklists", label: "Picklists" },
+  { prefix: "/admin/branding", label: "Branding & Theme" },
   { prefix: "/catalog/price-rules", label: "Price Rules" },
   { prefix: "/catalog", label: "Catalog" },
   { prefix: "/leads/", label: "Lead Details" },

@@ -12,6 +12,8 @@ import {
   opportunityStageTone,
 } from "@/components/status-badge";
 import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
+import { KanbanSquare, List } from "lucide-react";
+import { formatINR } from "@/lib/format";
 import { PipelineBoard } from "@/features/opportunities/components/pipeline-board";
 import { useOpportunities, useOpportunityPipelineSummary } from "@/features/opportunities/hooks";
 import { useLeads } from "@/features/leads/hooks";
@@ -25,19 +27,59 @@ import type { Opportunity } from "@/types/entities";
 // "view on behalf of a user" filter is shown.
 const CAN_FILTER_BY_OWNER: string[] = ["SUPER_ADMIN", "REGIONAL_ADMIN", "SALES_MANAGER"];
 
+const STAGE_LABELS: Record<Opportunity["stage"], string> = {
+  QUOTATION: "Quotation",
+  FOLLOWUP: "Quotation · Follow-up",
+  MEETING: "Meeting",
+  PURCHASE_ORDER: "PO (Purchase Order)",
+  LOST: "Lost",
+};
+
+const DEAL_TYPE_LABELS: Record<Opportunity["dealType"], string> = {
+  INSTALLATION: "Installation",
+  AMC: "AMC",
+  PRODUCT: "Product",
+  MAINTENANCE: "Maintenance",
+};
+
+const dateFmt = new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+
 const columns: ColumnDef<Opportunity>[] = [
-  { accessorKey: "dealType", header: "Deal type" },
+  {
+    id: "customer",
+    header: "Customer",
+    cell: ({ row }) => {
+      const lead = row.original.lead;
+      return (
+        <div className="min-w-0 max-w-72">
+          <div className="truncate font-medium text-foreground">
+            {lead?.contactName || lead?.companyName || "—"}
+          </div>
+          <div className="truncate text-xs text-muted-foreground">
+            {[lead?.contactName ? lead.companyName : null, lead?.refNo].filter(Boolean).join(" · ")}
+          </div>
+        </div>
+      );
+    },
+  },
+  {
+    accessorKey: "dealType",
+    header: "Deal type",
+    cell: ({ row }) => DEAL_TYPE_LABELS[row.original.dealType] ?? row.original.dealType,
+  },
   {
     accessorKey: "value",
-    header: "Value",
-    cell: ({ row }) => `₹${Number(row.original.value).toLocaleString("en-IN")}`,
+    header: () => <span className="block text-right">Value</span>,
+    cell: ({ row }) => (
+      <span className="block text-right font-medium tabular-nums">{formatINR(Number(row.original.value))}</span>
+    ),
   },
   {
     accessorKey: "stage",
     header: "Stage",
     cell: ({ row }) => (
       <StatusBadge
-        label={row.original.stage}
+        label={STAGE_LABELS[row.original.stage] ?? row.original.stage}
         tone={opportunityStageTone(row.original.stage)}
       />
     ),
@@ -45,10 +87,11 @@ const columns: ColumnDef<Opportunity>[] = [
   {
     accessorKey: "expectedClose",
     header: "Expected close",
-    cell: ({ row }) =>
-      row.original.expectedClose
-        ? new Date(row.original.expectedClose).toLocaleDateString()
-        : "—",
+    cell: ({ row }) => (
+      <span className="whitespace-nowrap text-muted-foreground tabular-nums">
+        {row.original.expectedClose ? dateFmt.format(new Date(row.original.expectedClose)) : "—"}
+      </span>
+    ),
   },
 ];
 
@@ -98,28 +141,38 @@ export default function OpportunitiesPage() {
 
   return (
     <div>
-      <PageHeader
-        title="Opportunities"
-        description="Pipeline of qualified deals moving toward Won or Lost."
-      />
-      {canFilterByOwner ? (
-        <div className="mb-4 w-full max-w-xs">
-          <Combobox
-            items={userOptions}
-            value={filters.ownerId ?? null}
-            onValueChange={(value) =>
-              setFilters((prev) => ({ ...prev, ownerId: value ?? undefined, page: 1 }))
-            }
-            placeholder="View opportunities by user…"
-            emptyMessage="No users found."
-          />
-        </div>
-      ) : null}
       <Tabs defaultValue="board">
-        <TabsList>
-          <TabsTrigger value="board">Board</TabsTrigger>
-          <TabsTrigger value="list">List</TabsTrigger>
-        </TabsList>
+        <PageHeader
+          title="Opportunities"
+          description="Pipeline of qualified deals moving toward Won or Lost."
+          actions={
+            <>
+              {canFilterByOwner ? (
+                <div className="w-full sm:w-56">
+                  <Combobox
+                    items={userOptions}
+                    value={filters.ownerId ?? null}
+                    onValueChange={(value) =>
+                      setFilters((prev) => ({ ...prev, ownerId: value ?? undefined, page: 1 }))
+                    }
+                    placeholder="All owners"
+                    emptyMessage="No users found."
+                  />
+                </div>
+              ) : null}
+              <TabsList>
+                <TabsTrigger value="board">
+                  <KanbanSquare className="size-4" />
+                  Board
+                </TabsTrigger>
+                <TabsTrigger value="list">
+                  <List className="size-4" />
+                  List
+                </TabsTrigger>
+              </TabsList>
+            </>
+          }
+        />
         <TabsContent value="board">
           <PipelineBoard
             opportunities={boardData?.items ?? []}

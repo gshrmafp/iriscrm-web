@@ -19,7 +19,7 @@ export function LeaveBalanceSummaryCard() {
         title="Leave balance"
         subtitle={pending ? `${formatDays(pending)} day${pending === 1 ? "" : "s"} waiting for approval` : undefined}
         right={
-          <Link href="/hr/leave" className="text-xs font-medium text-primary hover:underline">
+          <Link href="/hr/leave" className="text-[13px] font-medium text-primary hover:underline">
             Apply leave
           </Link>
         }

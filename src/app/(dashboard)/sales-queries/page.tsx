@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
 import { PageHeader } from "@/components/layout/page-header";
 import { DataTable } from "@/components/data-table/data-table";
@@ -12,9 +12,9 @@ import { SalesQueryFormDialog } from "@/features/sales-queries/components/sales-
 import { QueryKanbanBoard } from "@/features/sales-queries/components/query-kanban-board";
 import { QueryFiltersBar } from "@/features/sales-queries/components/query-filters-bar";
 import { useSalesQueries } from "@/features/sales-queries/hooks";
-import { STATUS_LABELS } from "@/features/sales-queries/constants";
+import { PRIORITY_OPTIONS, STATUS_LABELS, STATUS_ORDER } from "@/features/sales-queries/constants";
 import type { ListSalesQueriesFilters } from "@/features/sales-queries/api";
-import type { SalesQuery } from "@/types/entities";
+import type { QueryPriority, SalesQuery, SalesQueryStatus } from "@/types/entities";
 
 const columns: ColumnDef<SalesQuery>[] = [
   { accessorKey: "refNo", header: "Ref #" },
@@ -47,7 +47,21 @@ const columns: ColumnDef<SalesQuery>[] = [
 const DEFAULT_FILTERS: ListSalesQueriesFilters = { page: 1, pageSize: 25 };
 
 export default function SalesQueriesPage() {
-  const [filters, setFilters] = useState<ListSalesQueriesFilters>(DEFAULT_FILTERS);
+  // `?status=` / `?priority=` come from the dashboard's drill-down links.
+  const searchParams = useSearchParams();
+  const [initialParams] = useState(() => {
+    const status = searchParams.get("status");
+    const priority = searchParams.get("priority");
+    return {
+      status: STATUS_ORDER.includes(status as SalesQueryStatus) ? (status as SalesQueryStatus) : undefined,
+      priority: PRIORITY_OPTIONS.includes(priority as QueryPriority) ? (priority as QueryPriority) : undefined,
+    };
+  });
+  const [filters, setFilters] = useState<ListSalesQueriesFilters>(() => ({
+    ...DEFAULT_FILTERS,
+    ...(initialParams.status ? { status: initialParams.status } : {}),
+    ...(initialParams.priority ? { priority: initialParams.priority } : {}),
+  }));
   const { data, isLoading } = useSalesQueries(filters);
   const router = useRouter();
 
@@ -64,7 +78,7 @@ export default function SalesQueriesPage() {
         actions={<SalesQueryFormDialog />}
       />
       <QueryFiltersBar filters={filters} onChange={handleFiltersChange} />
-      <Tabs defaultValue="board">
+      <Tabs defaultValue={initialParams.status || initialParams.priority ? "list" : "board"}>
         <TabsList>
           <TabsTrigger value="board">Board</TabsTrigger>
           <TabsTrigger value="list">List</TabsTrigger>

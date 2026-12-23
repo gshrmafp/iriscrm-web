@@ -82,6 +82,8 @@ export function useUpdateUser(userId: string) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: identityKeys.detail(userId) });
       queryClient.invalidateQueries({ queryKey: identityKeys.users });
+      // Name / email / region / manager also show on the employee profile.
+      queryClient.invalidateQueries({ queryKey: ["hrms", "employees"] });
     },
   });
 }

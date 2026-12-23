@@ -52,9 +52,9 @@ function canWinOpportunity(stage: OpportunityStage): boolean {
 }
 
 const QUAL_PATH_LABELS: Record<string, { label: string; tone: string }> = {
-  NOT_QUALIFIED: { label: "Not Qualified", tone: "text-red-600" },
-  FUTURE_POTENTIAL: { label: "Future Potential", tone: "text-blue-600" },
-  REQUIREMENT_IDENTIFIED: { label: "Requirement Identified", tone: "text-emerald-600" },
+  NOT_QUALIFIED: { label: "Not Qualified", tone: "text-danger" },
+  FUTURE_POTENTIAL: { label: "Future Potential", tone: "text-info" },
+  REQUIREMENT_IDENTIFIED: { label: "Requirement Identified", tone: "text-success" },
 };
 
 // Follow-up and Meeting are deliberately NOT their own accordion rows here —

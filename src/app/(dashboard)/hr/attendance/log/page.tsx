@@ -3,7 +3,6 @@
 import { useState } from "react";
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
-import { LogIn, LogOut } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { DataTable } from "@/components/data-table/data-table";
 import { PaginationBar } from "@/components/data-table/pagination-bar";
@@ -44,8 +43,8 @@ export default function PunchLogPage() {
       id: "type",
       header: "Punch",
       cell: ({ row }) => (
-        <span className={row.original.type === "IN" ? "inline-flex items-center gap-1 text-success" : "inline-flex items-center gap-1 text-danger"}>
-          {row.original.type === "IN" ? <LogIn className="size-3.5" /> : <LogOut className="size-3.5" />}
+        <span className="inline-flex items-center gap-1.5 font-medium">
+          <span aria-hidden className={row.original.type === "IN" ? "size-1.5 rounded-full bg-success-solid" : "size-1.5 rounded-full bg-danger-solid"} />
           {row.original.type === "IN" ? "In" : "Out"}
         </span>
       ),

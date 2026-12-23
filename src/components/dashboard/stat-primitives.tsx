@@ -2,21 +2,22 @@
 
 import type { ComponentType, ReactNode } from "react";
 import { Minus, TrendingDown, TrendingUp } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 // Shared visual language for every dashboard-style page (main Dashboard,
 // Sales Query Dashboard, ...) so KPI cards/section headers look identical
 // everywhere rather than each page re-implementing its own.
 
-export type Tone = "primary" | "success" | "warning" | "info" | "danger" | "purple" | "teal";
+export type Tone = "neutral" | "primary" | "success" | "warning" | "info" | "danger" | "purple" | "teal";
 
 export const TONE_ICON_CLASSES: Record<Tone, string> = {
-  primary: "bg-primary/10 text-primary",
-  success: "bg-success/10 text-success",
-  warning: "bg-warning/15 text-warning-foreground dark:text-warning",
-  info: "bg-info/10 text-info",
-  danger: "bg-danger/10 text-danger",
+  neutral: "bg-muted text-muted-foreground",
+  primary: "bg-primary-subtle text-primary",
+  success: "bg-success-subtle text-success",
+  warning: "bg-warning-subtle text-warning-foreground dark:text-warning",
+  info: "bg-info-subtle text-info",
+  danger: "bg-danger-subtle text-danger",
   purple: "bg-purple/10 text-purple",
   teal: "bg-teal/10 text-teal",
 };
@@ -45,24 +46,18 @@ export function computeTrend(current: number, previous: number) {
 }
 
 export function TrendChip({ direction, pct }: { direction: "up" | "down" | "flat"; pct: number }) {
-  if (direction === "flat") {
-    return (
-      <span className="inline-flex items-center gap-0.5 rounded-full bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
-        <Minus className="size-3" />
-        0%
-      </span>
-    );
-  }
   const isUp = direction === "up";
+  const Icon = direction === "flat" ? Minus : isUp ? TrendingUp : TrendingDown;
   return (
     <span
+      title="Compared with the previous 7 days"
       className={cn(
-        "inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs font-semibold",
-        isUp ? "bg-success/10 text-success" : "bg-danger/10 text-danger",
+        "inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-xs font-medium tabular-nums",
+        direction === "flat" ? "bg-muted text-muted-foreground" : isUp ? "bg-success-subtle text-success" : "bg-danger-subtle text-danger",
       )}
     >
-      {isUp ? <TrendingUp className="size-3" /> : <TrendingDown className="size-3" />}
-      {pct}%
+      <Icon className="size-3" />
+      {pct}%<span className="font-normal opacity-80">vs last wk</span>
     </span>
   );
 }
@@ -70,53 +65,39 @@ export function TrendChip({ direction, pct }: { direction: "up" | "down" | "flat
 export function StatCard({
   label,
   value,
+  valueTitle,
   icon: Icon,
   tone = "primary",
   trend,
   footer,
-  emphasize,
 }: {
   label: string;
   value: string | number;
+  /** Full value shown on hover when `value` is abbreviated (e.g. ₹2.92 Cr). */
+  valueTitle?: string;
   icon: ComponentType<{ className?: string }>;
   tone?: Tone;
   trend?: { direction: "up" | "down" | "flat"; pct: number };
   footer?: string | null;
+  /** @deprecated kept for callers; all KPI cards now share one style. */
   emphasize?: boolean;
 }) {
   return (
-    <Card
-      className={cn(
-        "group/stat h-full transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md",
-        emphasize && "ring-1 ring-primary/15",
-      )}
-    >
+    <Card className="h-full">
       <CardContent className="flex h-full flex-col gap-3">
-        <div className="flex items-start justify-between gap-2">
-          <div
-            className={cn(
-              "flex size-10 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover/stat:scale-105",
-              TONE_ICON_CLASSES[tone],
-            )}
-          >
-            <Icon className="size-5" />
+        <div className="flex items-center gap-3">
+          <div className={cn("flex size-9 shrink-0 items-center justify-center rounded-md", TONE_ICON_CLASSES[tone])}>
+            <Icon className="size-[18px]" />
           </div>
+          <p className="min-w-0 flex-1 truncate text-[13px] font-medium text-muted-foreground">{label}</p>
+        </div>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <p className="truncate text-2xl font-semibold tracking-tight tabular-nums" title={valueTitle}>
+            {typeof value === "number" ? value.toLocaleString("en-IN") : value}
+          </p>
           {trend ? <TrendChip direction={trend.direction} pct={trend.pct} /> : null}
         </div>
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-muted-foreground">{label}</p>
-          <p
-            className={cn(
-              "mt-1 truncate font-semibold tracking-tight",
-              emphasize ? "text-2xl" : "text-xl",
-            )}
-          >
-            {value}
-          </p>
-        </div>
-        {footer ? (
-          <p className="mt-auto text-[11px] text-muted-foreground/80">{footer}</p>
-        ) : null}
+        {footer ? <p className="mt-auto text-xs text-muted-foreground">{footer}</p> : null}
       </CardContent>
     </Card>
   );
@@ -134,13 +115,13 @@ export function SectionCard({
   children: ReactNode;
 }) {
   return (
-    <Card className="transition-shadow duration-200 hover:shadow-md">
-      <CardHeader className="flex-row items-center justify-between">
-        <CardTitle className="flex items-center gap-2 text-[15px]">
-          <Icon className="size-4 text-primary" />
+    <Card>
+      <CardHeader className="items-center">
+        <CardTitle className="flex items-center gap-2 text-[15px] font-semibold">
+          <Icon className="size-4 text-muted-foreground" />
           {title}
         </CardTitle>
-        {action}
+        {action ? <CardAction className="self-center">{action}</CardAction> : null}
       </CardHeader>
       <CardContent>{children}</CardContent>
     </Card>

@@ -7,14 +7,11 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { HR_PERMISSIONS, useMyPermissions } from "@/features/auth/use-my-permissions";
-import { MonthGrid } from "@/features/hrms/attendance/components/month-grid";
+import { MonthGrid, MonthSummaryStrip } from "@/features/hrms/attendance/components/month-grid";
 import { PunchList } from "@/features/hrms/attendance/components/punch-list";
 import { EmployeeAttendanceSettings } from "@/features/hrms/attendance/components/employee-attendance-settings";
 import { useEmployeeMonth, usePunchLog } from "@/features/hrms/attendance/hooks";
-import { ATTENDANCE_STATUS_LABELS, currentMonth, formatDayLabel, formatDuration, shiftMonth } from "@/features/hrms/attendance/utils";
-import type { AttendanceStatus } from "@/types/entities";
-
-const SUMMARY: AttendanceStatus[] = ["PRESENT", "LATE", "HALF_DAY", "ABSENT", "MISSED_PUNCH", "REGULARIZED", "WEEKLY_OFF"];
+import { currentMonth, formatDayLabel, formatDuration, shiftMonth } from "@/features/hrms/attendance/utils";
 
 export default function EmployeeAttendancePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -54,22 +51,16 @@ export default function EmployeeAttendancePage({ params }: { params: Promise<{ i
           ) : null
         }
       />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Month</CardTitle>
+            <CardTitle className="text-[15px] font-semibold">Monthly summary</CardTitle>
             <CardAction>
               <span className="text-sm text-muted-foreground">{formatDuration(data?.workedMinutes ?? 0)} worked</span>
             </CardAction>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="flex flex-wrap gap-1.5">
-              {SUMMARY.map((s) => (
-                <span key={s} className="rounded-md border px-2 py-0.5 text-xs">
-                  {ATTENDANCE_STATUS_LABELS[s]} <span className="font-semibold tabular-nums">{data?.summary[s] ?? 0}</span>
-                </span>
-              ))}
-            </div>
+            <MonthSummaryStrip summary={data?.summary} />
             <MonthGrid
               month={month}
               days={data?.days ?? []}
@@ -85,7 +76,7 @@ export default function EmployeeAttendancePage({ params }: { params: Promise<{ i
         <div className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">{date ? `Punches · ${formatDayLabel(date)}` : "Punches this month"}</CardTitle>
+              <CardTitle className="text-[15px] font-semibold">{date ? `Punches · ${formatDayLabel(date)}` : "Punches this month"}</CardTitle>
               {date ? (
                 <CardAction>
                   <Button size="xs" variant="ghost" onClick={() => setDate(null)}>

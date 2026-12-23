@@ -1,24 +1,16 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import {
-  ArrowRight,
-  Building2,
-  Package,
-  ShieldCheck,
-  Trophy,
-  Wrench,
-  XCircle,
-} from "lucide-react";
-import { Card } from "@/components/ui/card";
+import { ArrowRight, Package, ShieldCheck, Trophy, Wrench, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useChangeStage } from "@/features/opportunities/hooks";
 import { WinDialog } from "@/features/opportunities/components/win-dialog";
 import { MarkOpportunityLostDialog } from "@/features/opportunities/components/mark-lost-dialog";
 import { cn } from "@/lib/utils";
 import { getApiErrorMessage } from "@/lib/api-client";
+import { formatINR, formatINRCompact } from "@/lib/format";
 import type { Lead, LeadStageFilter, Opportunity, OpportunityStage } from "@/types/entities";
 import type { OpportunityPipelineSummary } from "@/features/opportunities/api";
 
@@ -42,42 +34,16 @@ const CAN_LOSE: OpportunityStage[] = ["QUOTATION", "FOLLOWUP", "MEETING"];
 // into the QUOTATION column (see membership check in the column loop).
 const LEAD_BACKED_STAGES: LeadStageFilter[] = ["NEW_LEAD", "CONTACTED", "QUALIFIED"];
 
-const STAGE_META: Record<LeadStageFilter, { label: string; accent: string; chip: string }> = {
-  NEW_LEAD: {
-    label: "New Visit / Lead",
-    accent: "bg-info",
-    chip: "bg-info/10 text-info dark:bg-info/15",
-  },
-  CONTACTED: {
-    label: "Contacted",
-    accent: "bg-info",
-    chip: "bg-info/10 text-info dark:bg-info/15",
-  },
-  QUALIFIED: {
-    label: "Qualified",
-    accent: "bg-success",
-    chip: "bg-success/10 text-success dark:bg-success/15",
-  },
-  QUOTATION: {
-    label: "Quotation",
-    accent: "bg-warning",
-    chip: "bg-warning/15 text-warning-foreground dark:bg-warning/20 dark:text-warning",
-  },
-  MEETING: {
-    label: "Meeting",
-    accent: "bg-indigo-500",
-    chip: "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400",
-  },
-  PURCHASE_ORDER: {
-    label: "PO (Purchase Order)",
-    accent: "bg-success",
-    chip: "bg-success/10 text-success dark:bg-success/15",
-  },
-  LOST: {
-    label: "Lost",
-    accent: "bg-danger",
-    chip: "bg-danger/10 text-danger dark:bg-danger/15",
-  },
+// Column identity is a small dot + plain label (no coloured bars / pills) so
+// the board reads as one neutral surface; colour only marks the stage.
+const STAGE_META: Record<LeadStageFilter, { label: string; dot: string }> = {
+  NEW_LEAD: { label: "New Visit / Lead", dot: "bg-info-solid" },
+  CONTACTED: { label: "Contacted", dot: "bg-info-solid" },
+  QUALIFIED: { label: "Qualified", dot: "bg-success-solid" },
+  QUOTATION: { label: "Quotation", dot: "bg-warning-solid" },
+  MEETING: { label: "Meeting", dot: "bg-purple" },
+  PURCHASE_ORDER: { label: "PO (Purchase Order)", dot: "bg-success-solid" },
+  LOST: { label: "Lost", dot: "bg-danger-solid" },
 };
 
 const STAGES: LeadStageFilter[] = [
@@ -97,9 +63,8 @@ const DEAL_TYPE_META: Record<Opportunity["dealType"], { label: string; icon: typ
   MAINTENANCE: { label: "Maintenance", icon: Wrench },
 };
 
-function formatInr(value: number) {
-  return `₹${value.toLocaleString("en-IN")}`;
-}
+const shortDate = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
 
 function opportunityBelongsToStage(opportunity: Opportunity, stage: LeadStageFilter): boolean {
   if (stage === "QUOTATION") return opportunity.stage === "QUOTATION" || opportunity.stage === "FOLLOWUP";
@@ -114,23 +79,33 @@ function opportunityStageLabel(stage: OpportunityStage): string {
   return STAGE_META[stage].label;
 }
 
+// Lost reasons are stored as codes ("no_budget") — show them as words.
+function humanizeReason(reason: string) {
+  const text = reason.replace(/_/g, " ").trim();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+const CARD =
+  "group/card @container relative block w-full cursor-pointer rounded-md bg-card px-2 py-1.5 text-left shadow-xs dark:bg-muted transition-shadow hover:ring-1 hover:ring-primary/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none";
+
 function LeadCard({ lead }: { lead: Lead }) {
   const router = useRouter();
+  const title = lead.contactName || lead.companyName || lead.refNo;
   return (
-    <Card
-      className="group cursor-pointer gap-0 border-border/60 p-3 shadow-none transition-all hover:-translate-y-0.5 hover:border-border hover:shadow-md"
+    <button
+      type="button"
+      className={CARD}
+      title={[title, lead.companyName, lead.refNo].filter(Boolean).join(" · ")}
       onClick={() => router.push(`/leads/${lead.id}`)}
     >
-      <p className="truncate text-sm font-semibold tracking-tight">
-        {lead.contactName || lead.companyName || lead.refNo}
-      </p>
-      {lead.contactName && lead.companyName ? (
-        <p className="truncate text-xs text-muted-foreground">{lead.companyName}</p>
-      ) : null}
-      <p className="mt-1.5 truncate text-xs text-muted-foreground">
-        {lead.visitLocation || lead.refNo}
-      </p>
-    </Card>
+      <p className="truncate text-[13px] font-medium text-foreground">{title}</p>
+      <div className="mt-0.5 flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
+        <span className="truncate">
+          {lead.contactName && lead.companyName ? `${lead.companyName} · ${lead.refNo}` : lead.refNo}
+        </span>
+        <span className="shrink-0 text-2xs tabular-nums">{shortDate(lead.createdAt)}</span>
+      </div>
+    </button>
   );
 }
 
@@ -140,13 +115,27 @@ function OpportunityCard({ opportunity }: { opportunity: Opportunity }) {
   const nextStage = NEXT_STAGE[opportunity.stage];
   const canWin = CAN_WIN.includes(opportunity.stage);
   const canLose = CAN_LOSE.includes(opportunity.stage);
-  const DealIcon = DEAL_TYPE_META[opportunity.dealType].icon;
+  const deal = DEAL_TYPE_META[opportunity.dealType];
+  const DealIcon = deal.icon;
+  const value = Number(opportunity.value);
+  const lead = opportunity.lead;
+  const customer = lead?.contactName || lead?.companyName || lead?.refNo || "Opportunity";
+  const company = lead?.contactName && lead.companyName ? lead.companyName : null;
 
   const isOverdue =
     !!opportunity.expectedClose &&
     new Date(opportunity.expectedClose) < new Date() &&
     opportunity.stage !== "PURCHASE_ORDER" &&
     opportunity.stage !== "LOST";
+
+  let dateLine: { text: string; danger?: boolean } | null = null;
+  if (opportunity.stage === "PURCHASE_ORDER" && opportunity.wonAt) {
+    dateLine = { text: shortDate(opportunity.wonAt) };
+  } else if (opportunity.expectedClose) {
+    dateLine = isOverdue
+      ? { text: shortDate(opportunity.expectedClose), danger: true }
+      : { text: shortDate(opportunity.expectedClose) };
+  }
 
   async function advance() {
     if (!nextStage) return;
@@ -158,80 +147,105 @@ function OpportunityCard({ opportunity }: { opportunity: Opportunity }) {
     }
   }
 
+  const hasActions = !!nextStage || canWin || canLose;
+
   return (
-    <Card
-      className="group cursor-pointer gap-0 border-border/60 p-3 shadow-none transition-all hover:-translate-y-0.5 hover:border-border hover:shadow-md"
+    <div
+      role="link"
+      tabIndex={0}
+      className={CARD}
+      title={[customer, company, deal.label, formatINR(value)].filter(Boolean).join(" · ")}
       onClick={() => router.push(`/opportunities/${opportunity.id}`)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") router.push(`/opportunities/${opportunity.id}`);
+      }}
     >
-      <div className="space-y-1.5">
-        <p className="truncate text-base font-semibold tracking-tight">
-          {formatInr(Number(opportunity.value))}
-        </p>
-        <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[0.65rem] font-medium text-muted-foreground">
-          <DealIcon className="size-3 shrink-0" />
-          <span className="truncate">{DEAL_TYPE_META[opportunity.dealType].label}</span>
+      {/* Wide column: "Name ......... ₹5.78 L" / "icon Deal · Company .. date".
+          Narrow column: the name gets the full first line and the amount
+          moves down next to the deal icon, so names aren't cut to "Tho…". */}
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="truncate text-[13px] font-medium text-foreground">{customer}</p>
+        <span className="hidden shrink-0 text-[13px] font-semibold text-foreground tabular-nums @[13rem]:inline">
+          {formatINRCompact(value)}
         </span>
       </div>
-
-      {opportunity.expectedClose ? (
-        <p
-          className={cn(
-            "mt-1.5 text-xs",
-            isOverdue ? "font-medium text-danger" : "text-muted-foreground",
-          )}
-        >
-          {isOverdue ? "Overdue — " : "Close: "}
-          {new Date(opportunity.expectedClose).toLocaleDateString("en-IN", {
-            day: "2-digit",
-            month: "short",
-          })}
+      <div className="mt-0.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+        <span className="flex min-w-0 items-center gap-1">
+          <DealIcon className="size-3 shrink-0" aria-label={deal.label} />
+          <span className="font-semibold text-foreground tabular-nums @[13rem]:hidden">
+            {formatINRCompact(value)}
+          </span>
+          <span className="hidden truncate @[13rem]:inline">
+            {deal.label}
+            {company ? ` · ${company}` : ""}
+          </span>
+        </span>
+        {dateLine ? (
+          <span className={cn("shrink-0 tabular-nums", dateLine.danger && "font-medium text-danger")}>
+            {dateLine.text}
+          </span>
+        ) : null}
+      </div>
+      {opportunity.stage === "LOST" && opportunity.lostReason ? (
+        <p className="mt-1 truncate text-xs text-muted-foreground/80 italic" title={opportunity.lostReason}>
+          {humanizeReason(opportunity.lostReason)}
         </p>
       ) : null}
 
-      {nextStage || canWin || canLose ? (
-        <div className="mt-3 flex items-center gap-1.5 border-t border-border/60 pt-2 opacity-0 transition-opacity group-hover:opacity-100">
+      {hasActions ? (
+        // Quick actions float over the card's bottom-right corner on hover/focus,
+        // so they don't reserve empty space on every card.
+        <div
+          className="absolute right-1.5 bottom-1 flex items-center gap-0.5 rounded-md bg-card p-0.5 opacity-0 shadow-popover transition-opacity group-hover/card:opacity-100 focus-within:opacity-100"
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
           {nextStage ? (
             <Button
-              size="xs"
-              variant="outline"
+              size="icon-xs"
+              variant="ghost"
               disabled={changeStage.isPending}
-              onClick={(e) => {
-                e.stopPropagation();
-                advance();
-              }}
+              onClick={advance}
               title={`Move to ${opportunityStageLabel(nextStage)}`}
+              aria-label={`Move to ${opportunityStageLabel(nextStage)}`}
             >
-              <ArrowRight className="size-3" />
-              {opportunityStageLabel(nextStage)}
+              <ArrowRight className="size-3.5" />
             </Button>
           ) : null}
           {canWin ? (
-            <span onClick={(e) => e.stopPropagation()}>
-              <WinDialog
-                opportunityId={opportunity.id}
-                dealType={opportunity.dealType}
-                triggerRender={<Button size="xs" variant="outline" className="text-success hover:text-success" />}
-                triggerContent={
-                  <>
-                    <Trophy className="size-3" />
-                    PO
-                  </>
-                }
-              />
-            </span>
+            <WinDialog
+              opportunityId={opportunity.id}
+              dealType={opportunity.dealType}
+              triggerRender={
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  className="text-success hover:text-success"
+                  title="Mark PO received"
+                  aria-label="Mark PO received"
+                />
+              }
+              triggerContent={<Trophy className="size-3.5" />}
+            />
           ) : null}
           {canLose ? (
-            <span onClick={(e) => e.stopPropagation()} className="ml-auto">
-              <MarkOpportunityLostDialog
-                opportunityId={opportunity.id}
-                triggerRender={<Button size="icon-xs" variant="ghost" className="text-muted-foreground hover:text-danger" />}
-                triggerContent={<XCircle className="size-3.5" />}
-              />
-            </span>
+            <MarkOpportunityLostDialog
+              opportunityId={opportunity.id}
+              triggerRender={
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  className="text-muted-foreground hover:text-danger"
+                  title="Mark lost"
+                  aria-label="Mark lost"
+                />
+              }
+              triggerContent={<XCircle className="size-3.5" />}
+            />
           ) : null}
         </div>
       ) : null}
-    </Card>
+    </div>
   );
 }
 
@@ -242,6 +256,7 @@ function BoardColumn({
   children,
   hasMore,
   isEmpty,
+  style,
 }: {
   stage: LeadStageFilter;
   count: number;
@@ -249,39 +264,69 @@ function BoardColumn({
   children: ReactNode;
   hasMore: boolean;
   isEmpty: boolean;
+  style?: CSSProperties;
 }) {
   const meta = STAGE_META[stage];
+  const label = stage === "PURCHASE_ORDER" ? "PO" : meta.label;
+
+  // An empty stage collapses to a slim rail so it doesn't eat a full column.
+  if (count === 0 && isEmpty) {
+    return (
+      <section
+        aria-label={`${meta.label}: empty`}
+        title={`${meta.label} — nothing here`}
+        style={style}
+        className="flex min-h-0 flex-col items-center gap-2 rounded-lg bg-muted/40 py-2.5 dark:bg-card/50"
+      >
+        <span aria-hidden className={cn("size-2 shrink-0 rounded-full", meta.dot)} />
+        <span className="rotate-180 text-xs font-medium whitespace-nowrap text-muted-foreground [writing-mode:vertical-rl]">
+          {meta.label} · 0
+        </span>
+      </section>
+    );
+  }
+
   return (
-    <div className="flex h-[calc(100vh-280px)] min-w-0 flex-col rounded-xl bg-muted/30">
-      <div className={cn("h-1 shrink-0 rounded-t-xl", meta.accent)} />
-      <div className="shrink-0 p-2.5 pb-1.5">
-        <div className="mb-2 flex items-center justify-between">
-          <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold leading-tight", meta.chip)}>
-            {meta.label}
+    <section
+      aria-label={meta.label}
+      style={style}
+      className="flex min-h-0 min-w-0 flex-col rounded-lg bg-muted/60 dark:bg-card/50"
+    >
+      <header className="@container shrink-0 px-2 pt-2 pb-1">
+        <div className="flex items-center gap-1.5">
+          <span aria-hidden className={cn("size-2 shrink-0 rounded-full", meta.dot)} />
+          <h3 className="min-w-0 flex-1 truncate text-[13px] font-semibold text-foreground" title={meta.label}>
+            <span className="@[11rem]:hidden">{stage === "NEW_LEAD" ? "New" : label}</span>
+            <span className="hidden @[11rem]:inline">{label}</span>
+          </h3>
+          <span className="shrink-0 text-xs font-medium text-muted-foreground tabular-nums">
+            {count.toLocaleString("en-IN")}
           </span>
-          <span className="text-xs font-medium text-muted-foreground">{count}</span>
         </div>
-        {value ? (
-          <p className="flex items-center gap-1 text-xs text-muted-foreground">
-            <Building2 className="size-3" />
-            {formatInr(value)}
-          </p>
-        ) : null}
-      </div>
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-2.5 pb-2.5">
+        <p className="truncate pl-3.5 text-2xs leading-4 text-muted-foreground tabular-nums">
+          {value !== undefined ? <span title={formatINR(value)}>{formatINRCompact(value)}</span> : "Leads"}
+        </p>
+      </header>
+      <div className="min-h-0 flex-1 space-y-1 overflow-y-auto p-1 [scrollbar-width:thin]">
         {children}
         {isEmpty ? (
-          <p className="rounded-lg border border-dashed border-border py-6 text-center text-xs text-muted-foreground">
-            No {stage === "NEW_LEAD" || stage === "CONTACTED" || stage === "QUALIFIED" ? "leads" : "opportunities"}
+          <p className="py-6 text-center text-xs text-muted-foreground">
+            Nothing here
           </p>
         ) : null}
         {hasMore ? (
-          <p className="pt-1 pb-1 text-center text-xs text-muted-foreground">+ more not shown</p>
+          <p className="py-1.5 text-center text-2xs text-muted-foreground">Showing the latest {Math.min(count, 200)}</p>
         ) : null}
       </div>
-    </div>
+    </section>
   );
 }
+
+const GROUPS: { label: string; stages: LeadStageFilter[] }[] = [
+  { label: "Leads", stages: ["NEW_LEAD", "CONTACTED", "QUALIFIED"] },
+  { label: "Open deals", stages: ["QUOTATION", "MEETING"] },
+  { label: "Closed", stages: ["PURCHASE_ORDER", "LOST"] },
+];
 
 export function PipelineBoard({
   opportunities,
@@ -294,52 +339,92 @@ export function PipelineBoard({
 }) {
   const summaryByStage = new Map(summary?.byStage.map((s) => [s.stage, s]));
 
-  return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-7">
-        {STAGES.map((stage) => {
-          if (LEAD_BACKED_STAGES.includes(stage)) {
-            const column = leadColumns[stage as "NEW_LEAD" | "CONTACTED" | "QUALIFIED"];
-            const items = column?.items ?? [];
-            const total = column?.total ?? items.length;
-            return (
-              <BoardColumn
-                key={stage}
-                stage={stage}
-                count={total}
-                isEmpty={items.length === 0}
-                hasMore={total > items.length}
-              >
-                {items.map((lead) => (
-                  <LeadCard key={lead.id} lead={lead} />
-                ))}
-              </BoardColumn>
-            );
+  const columnData = (stage: LeadStageFilter) => {
+    if (LEAD_BACKED_STAGES.includes(stage)) {
+      const column = leadColumns[stage as "NEW_LEAD" | "CONTACTED" | "QUALIFIED"];
+      const items = column?.items ?? [];
+      return { kind: "lead" as const, items, count: column?.total ?? items.length, value: undefined };
+    }
+    const items = opportunities.filter((o) => opportunityBelongsToStage(o, stage));
+    const stageSummary =
+      stage === "QUOTATION"
+        ? {
+            count: (summaryByStage.get("QUOTATION")?.count ?? 0) + (summaryByStage.get("FOLLOWUP")?.count ?? 0),
+            value: (summaryByStage.get("QUOTATION")?.value ?? 0) + (summaryByStage.get("FOLLOWUP")?.value ?? 0),
           }
+        : summaryByStage.get(stage as OpportunityStage);
+    return {
+      kind: "opportunity" as const,
+      items,
+      count: stageSummary?.count ?? items.length,
+      value: stageSummary?.value ?? items.reduce((sum, o) => sum + Number(o.value), 0),
+    };
+  };
 
-          const items = opportunities.filter((o) => opportunityBelongsToStage(o, stage));
-          const stageSummary =
-            stage === "QUOTATION"
-              ? {
-                  count: (summaryByStage.get("QUOTATION")?.count ?? 0) + (summaryByStage.get("FOLLOWUP")?.count ?? 0),
-                  value: (summaryByStage.get("QUOTATION")?.value ?? 0) + (summaryByStage.get("FOLLOWUP")?.value ?? 0),
-                }
-              : summaryByStage.get(stage as OpportunityStage);
-          const count = stageSummary?.count ?? items.length;
-          const value = stageSummary?.value ?? items.reduce((sum, o) => sum + Number(o.value), 0);
+  const columns = new Map(STAGES.map((stage) => [stage, columnData(stage)]));
+  const isCollapsed = (stage: LeadStageFilter) => {
+    const c = columns.get(stage)!;
+    return c.count === 0 && c.items.length === 0;
+  };
 
+  // One CSS grid for the whole board: every stage shares the width equally
+  // (collapsed stages get a 2rem rail), with a small spacer track between
+  // groups — so all columns fit on screen without horizontal scrolling.
+  const tracks: string[] = [];
+  const placement = new Map<LeadStageFilter, number>();
+  const groupSpans: { label: string; start: number; span: number; stages: LeadStageFilter[] }[] = [];
+  GROUPS.forEach((group, gi) => {
+    if (gi > 0) tracks.push("0.5rem");
+    const start = tracks.length + 1;
+    for (const stage of group.stages) {
+      tracks.push(isCollapsed(stage) ? "2rem" : "minmax(9rem, 1fr)");
+      placement.set(stage, tracks.length);
+    }
+    groupSpans.push({ label: group.label, start, span: group.stages.length, stages: group.stages });
+  });
+
+  const groupSummary = (stages: LeadStageFilter[]) => {
+    const cols = stages.map((st) => columns.get(st)!);
+    const count = cols.reduce((sum, c) => sum + c.count, 0);
+    const value = cols.reduce((sum, c) => sum + (c.value ?? 0), 0);
+    return cols.some((c) => c.kind === "opportunity")
+      ? `${count.toLocaleString("en-IN")} · ${formatINRCompact(value)}`
+      : `${count.toLocaleString("en-IN")}`;
+  };
+
+  return (
+    <div className="overflow-x-auto pb-1 [scrollbar-width:thin]">
+      <div
+        className="grid h-[calc(100vh-200px)] min-h-96 grid-rows-[auto_minmax(0,1fr)] gap-x-1.5 gap-y-1.5"
+        style={{ gridTemplateColumns: tracks.join(" ") }}
+      >
+        {groupSpans.map((g) => (
+          <div
+            key={g.label}
+            style={{ gridColumn: `${g.start} / span ${g.span}`, gridRow: 1 }}
+            className="flex min-w-0 items-center gap-2 px-0.5 text-2xs font-semibold tracking-wide text-muted-foreground uppercase"
+          >
+            <span className="shrink-0">{g.label}</span>
+            <span className="ml-auto shrink-0 font-medium tracking-normal normal-case tabular-nums">
+              {groupSummary(g.stages)}
+            </span>
+          </div>
+        ))}
+        {STAGES.map((stage) => {
+          const col = columns.get(stage)!;
           return (
             <BoardColumn
               key={stage}
               stage={stage}
-              count={count}
-              value={value}
-              isEmpty={items.length === 0}
-              hasMore={count > items.length}
+              count={col.count}
+              value={col.value}
+              isEmpty={col.items.length === 0}
+              hasMore={col.count > col.items.length}
+              style={{ gridColumn: placement.get(stage), gridRow: 2 }}
             >
-              {items.map((opportunity) => (
-                <OpportunityCard key={opportunity.id} opportunity={opportunity} />
-              ))}
+              {col.kind === "lead"
+                ? col.items.map((lead) => <LeadCard key={lead.id} lead={lead} />)
+                : col.items.map((o) => <OpportunityCard key={o.id} opportunity={o} />)}
             </BoardColumn>
           );
         })}

@@ -2,12 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Users, Target, Wallet, TrendingUp, Layers, Radio, Trophy } from "lucide-react";
+import { Users, Target, Wallet, TrendingUp, Layers, Trophy, ArrowRight } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { StatusBadge } from "@/components/status-badge";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { buttonVariants } from "@/components/ui/button";
 import { DateRangeFilter, type DateRangeValue } from "@/components/dashboard/date-range-filter";
 import {
   SectionCard,
@@ -27,57 +25,69 @@ import { useOpportunities, useOpportunityPipelineSummary } from "@/features/oppo
 import type { JourneyRecentLead, JourneyStageSummary } from "@/features/leads/api";
 import { isManagerOrAbove } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
+import { formatINR, formatINRCompact } from "@/lib/format";
 import type { LeadStageFilter } from "@/types/entities";
 
-// Per-stage presentation for the 7-stage Lead Journey breakdown — mirrors
-// the same labels/tones used on the Leads list (leads/page.tsx's
-// deriveLeadStage / STAGE_OPTIONS) so the app reads consistently everywhere.
-const STAGE_META: Record<LeadStageFilter, { label: string; badge: "info" | "purple" | "warning" | "teal" | "success" | "danger"; bar: string }> = {
-  NEW_LEAD: { label: "New Visit / Lead", badge: "info", bar: "bg-info" },
-  CONTACTED: { label: "Contacted", badge: "info", bar: "bg-info" },
-  QUALIFIED: { label: "Qualified", badge: "success", bar: "bg-success" },
-  QUOTATION: { label: "Quotation", badge: "warning", bar: "bg-warning" },
-  MEETING: { label: "Meeting", badge: "purple", bar: "bg-indigo-500" },
-  PURCHASE_ORDER: { label: "PO (Purchase Order)", badge: "success", bar: "bg-success" },
-  LOST: { label: "Lost", badge: "danger", bar: "bg-danger" },
+// Per-stage presentation for the 7-stage Lead Journey — same labels as the
+// Leads list (leads/page.tsx). Colours come from chart/status tokens so the
+// pipeline follows the admin-chosen brand theme.
+const STAGE_META: Record<LeadStageFilter, { label: string; dot: string }> = {
+  NEW_LEAD: { label: "New Visit / Lead", dot: "bg-chart-1" },
+  CONTACTED: { label: "Contacted", dot: "bg-chart-6" },
+  QUALIFIED: { label: "Qualified", dot: "bg-chart-2" },
+  QUOTATION: { label: "Quotation", dot: "bg-chart-3" },
+  MEETING: { label: "Meeting", dot: "bg-chart-4" },
+  PURCHASE_ORDER: { label: "PO (Won)", dot: "bg-success" },
+  LOST: { label: "Lost", dot: "bg-danger" },
 };
 
-function MiniStatChip({
-  label,
-  tone,
-  count,
-  value,
-}: {
-  label: string;
-  tone: "success" | "danger";
-  count: number;
-  value?: number;
-}) {
+// Journey stages overlap (a lead counts in every stage it reached), so bars are
+// scaled to the busiest stage rather than shown as a share of the total.
+function StageColumn({ stage, max }: { stage: JourneyStageSummary; max: number }) {
+  const meta = STAGE_META[stage.stage];
+  const width = max > 0 ? Math.max(stage.count > 0 ? 3 : 0, Math.round((stage.count / max) * 100)) : 0;
   return (
-    <div
-      className={cn(
-        "flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs",
-        tone === "success" ? "border-success/30 bg-success/5" : "border-danger/30 bg-danger/5",
-      )}
+    <Link
+      href={`/leads?stage=${stage.stage}`}
+      className="group/stage flex min-w-0 flex-col gap-1.5 rounded-md px-3 py-2 transition-colors hover:bg-surface-hover focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
     >
-      <span className={cn("size-1.5 rounded-full", tone === "success" ? "bg-success" : "bg-danger")} />
-      <span className="font-medium text-foreground">{label}</span>
-      <span className="font-semibold">{count}</span>
-      {value ? <span className="text-muted-foreground">₹{value.toLocaleString("en-IN")}</span> : null}
-    </div>
+      <span className="flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
+        <span className={cn("size-2 shrink-0 rounded-full", meta.dot)} aria-hidden />
+        <span className="truncate">{meta.label}</span>
+      </span>
+      <span className="text-[22px] leading-7 font-semibold tracking-tight tabular-nums">{stage.count.toLocaleString("en-IN")}</span>
+      <span className="text-xs text-muted-foreground tabular-nums" title={stage.value ? formatINR(stage.value) : undefined}>
+        {stage.value ? formatINRCompact(stage.value) : "No value yet"}
+      </span>
+      <span className="h-1 overflow-hidden rounded-xs bg-muted" aria-hidden>
+        <span className={cn("block h-full rounded-xs", meta.dot)} style={{ width: `${width}%` }} />
+      </span>
+    </Link>
   );
 }
 
-function StageTile({ stage }: { stage: JourneyStageSummary }) {
-  const meta = STAGE_META[stage.stage];
+const OUTCOME_STAGES: LeadStageFilter[] = ["PURCHASE_ORDER", "LOST"];
+
+function PipelineStrip({ stages }: { stages: JourneyStageSummary[] }) {
+  const max = Math.max(0, ...stages.map((s) => s.count));
+  const open = stages.filter((s) => !OUTCOME_STAGES.includes(s.stage));
+  const outcomes = stages.filter((s) => OUTCOME_STAGES.includes(s.stage));
+  const group = (title: string, items: JourneyStageSummary[], cols: string) => (
+    <div className="min-w-0">
+      <p className="mb-1 px-3 text-2xs font-semibold tracking-wider text-muted-foreground uppercase">{title}</p>
+      <div className={cn("grid divide-x divide-divider", cols)}>
+        {items.map((stage) => (
+          <StageColumn key={stage.stage} stage={stage} max={max} />
+        ))}
+      </div>
+    </div>
+  );
   return (
-    <div className="group/stage relative overflow-hidden rounded-xl border border-border/60 bg-card p-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-border hover:shadow-sm">
-      <div className={cn("absolute inset-x-0 top-0 h-1", meta.bar)} />
-      <StatusBadge label={meta.label} tone={meta.badge} />
-      <p className="mt-2.5 text-xl font-semibold tracking-tight">{stage.count}</p>
-      <p className="text-xs text-muted-foreground">
-        {stage.value ? `₹${stage.value.toLocaleString("en-IN")}` : " "}
-      </p>
+    <div className="-mx-3 overflow-x-auto">
+      <div className="grid min-w-[860px] grid-cols-[5fr_2fr] gap-3">
+        {group("Open pipeline", open, "grid-cols-5")}
+        <div className="border-l-2 border-border pl-3">{group("Outcomes", outcomes, "grid-cols-2")}</div>
+      </div>
     </div>
   );
 }
@@ -87,44 +97,45 @@ function recentLeadLabel(lead: JourneyRecentLead) {
 }
 
 function StageRecentLeadsCard({ stage }: { stage: JourneyStageSummary }) {
-  const router = useRouter();
   const meta = STAGE_META[stage.stage];
 
   return (
-    <Card className="transition-shadow duration-200 hover:shadow-md">
-      <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-2 text-[13px]">
-          <span className={cn("size-1.5 shrink-0 rounded-full", meta.bar)} />
-          {meta.label}
-          <span className="font-normal text-muted-foreground">({stage.count})</span>
+    <Card size="sm" className="h-full">
+      <CardHeader className="items-center border-b border-divider">
+        <CardTitle className="flex min-w-0 items-center gap-2 text-[13px] font-semibold">
+          <span className={cn("size-2 shrink-0 rounded-full", meta.dot)} aria-hidden />
+          <span className="truncate">{meta.label}</span>
+          <span className="rounded-sm bg-muted px-1.5 text-xs font-medium text-muted-foreground tabular-nums">
+            {stage.count.toLocaleString("en-IN")}
+          </span>
         </CardTitle>
+        <CardAction className="self-center">
+          <Link
+            href={`/leads?stage=${stage.stage}`}
+            className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+          >
+            View all <ArrowRight className="size-3" />
+          </Link>
+        </CardAction>
       </CardHeader>
-      <CardContent className="space-y-2">
+      <CardContent>
         {stage.recentLeads.length === 0 ? (
-          <p className="py-2 text-xs text-muted-foreground">No leads yet.</p>
+          <p className="py-6 text-center text-xs text-muted-foreground">No leads in this stage yet.</p>
         ) : (
-          <div className="max-h-44 space-y-0.5 overflow-y-auto pr-1">
+          <ul className="-mx-1">
             {stage.recentLeads.map((lead) => (
-              <Link
-                key={lead.id}
-                href={`/leads/${lead.id}`}
-                className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs transition-colors hover:bg-muted"
-              >
-                <span className="truncate">{recentLeadLabel(lead)}</span>
-                <span className="shrink-0 text-muted-foreground">{relativeTime(new Date(lead.updatedAt).getTime())}</span>
-              </Link>
+              <li key={lead.id}>
+                <Link
+                  href={`/leads/${lead.id}`}
+                  className="flex h-8 items-center justify-between gap-2 rounded-sm px-1 text-[13px] transition-colors hover:bg-surface-hover"
+                >
+                  <span className="truncate">{recentLeadLabel(lead)}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{relativeTime(new Date(lead.updatedAt).getTime())}</span>
+                </Link>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="w-full justify-center"
-          onClick={() => router.push(`/leads?stage=${stage.stage}`)}
-        >
-          View all →
-        </Button>
       </CardContent>
     </Card>
   );
@@ -153,7 +164,7 @@ function TeamPerformanceSection({ rows, dateRange }: { rows: TeamPerformanceRost
     >
       <TeamPerformanceTable rows={rows.slice(0, TEAM_PREVIEW_ROWS)} />
       {hidden > 0 ? (
-        <div className="mt-3 flex justify-center border-t pt-3">
+        <div className="mt-3 flex justify-center border-t border-divider pt-3">
           <Link href={href} className={buttonVariants({ variant: "outline", size: "sm" })}>
             View more · {hidden} more {hidden === 1 ? "person" : "people"}
           </Link>
@@ -218,10 +229,6 @@ export default function DashboardPage() {
   const weightedForecast = pipelineSummary?.weightedForecast ?? 0;
   const stages = journeySummary?.stages ?? [];
   const totalStageCount = journeySummary?.total ?? 0;
-  const poStage = stages.find((s) => s.stage === "PURCHASE_ORDER");
-  const lostStage = stages.find((s) => s.stage === "LOST");
-  const pipelineTiles = stages.filter((s) => s.stage !== "PURCHASE_ORDER" && s.stage !== "LOST");
-
   const leadsTrend = computeTrend(newLeadsThisWeek?.total ?? 0, newLeadsPrevWeek?.total ?? 0);
   const oppsTrend = computeTrend(oppsThisWeek?.total ?? 0, oppsPrevWeek?.total ?? 0);
 
@@ -230,22 +237,10 @@ export default function DashboardPage() {
       <PageHeader
         title="Dashboard"
         description="Pipeline and forecast snapshot across leads and opportunities."
-        actions={
-          <div className="flex flex-col items-end gap-2">
-            <DateRangeFilter value={dateRange} onChange={setDateRange} />
-            <div className="flex items-center gap-2">
-              {poStage ? (
-                <MiniStatChip label="PO (Purchase Order)" tone="success" count={poStage.count} value={poStage.value} />
-              ) : null}
-              {lostStage ? (
-                <MiniStatChip label="Lost" tone="danger" count={lostStage.count} value={lostStage.value} />
-              ) : null}
-            </div>
-          </div>
-        }
+        actions={<DateRangeFilter value={dateRange} onChange={setDateRange} />}
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Open leads"
           value={openLeads}
@@ -253,7 +248,6 @@ export default function DashboardPage() {
           tone="primary"
           trend={leadsTrend}
           footer={joinFooter(`${newLeadsThisWeek?.total ?? 0} new this week`, `Updated ${relativeTime(leadsUpdatedAt)}`)}
-          emphasize
         />
         <StatCard
           label="Open opportunities"
@@ -262,18 +256,19 @@ export default function DashboardPage() {
           tone="info"
           trend={oppsTrend}
           footer={joinFooter(`${oppsThisWeek?.total ?? 0} created this week`, `Updated ${relativeTime(pipelineUpdatedAt)}`)}
-          emphasize
         />
         <StatCard
           label="Pipeline value"
-          value={`₹${pipelineValue.toLocaleString("en-IN")}`}
+          value={formatINRCompact(pipelineValue)}
+          valueTitle={formatINR(pipelineValue)}
           icon={Wallet}
           tone="success"
           footer={`Updated ${relativeTime(pipelineUpdatedAt)}`}
         />
         <StatCard
           label="Weighted forecast"
-          value={`₹${weightedForecast.toLocaleString("en-IN")}`}
+          value={formatINRCompact(weightedForecast)}
+          valueTitle={formatINR(weightedForecast)}
           icon={TrendingUp}
           tone="warning"
           footer={`Updated ${relativeTime(pipelineUpdatedAt)}`}
@@ -284,18 +279,12 @@ export default function DashboardPage() {
         title="Pipeline by stage"
         icon={Layers}
         action={
-          <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-1 text-[11px] font-medium text-muted-foreground">
-            <Radio className="size-3 text-success" />
-            {totalStageCount} total
+          <span className="text-[13px] text-muted-foreground tabular-nums">
+            {totalStageCount.toLocaleString("en-IN")} leads · updated {relativeTime(journeyUpdatedAt)}
           </span>
         }
       >
-        <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">
-          {pipelineTiles.map((stage) => (
-            <StageTile key={stage.stage} stage={stage} />
-          ))}
-        </div>
-        <p className="mt-3 text-[11px] text-muted-foreground/80">Updated {relativeTime(journeyUpdatedAt)}</p>
+        <PipelineStrip stages={stages} />
       </SectionCard>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">

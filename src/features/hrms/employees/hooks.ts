@@ -55,7 +55,12 @@ export function useDesignations() {
 // so invalidate the whole employees subtree rather than guessing.
 function useInvalidateEmployees() {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: employeesKeys.all });
+  return () => {
+    queryClient.invalidateQueries({ queryKey: employeesKeys.all });
+    // Manager / branch / status edits also change the account record shown
+    // on the admin Users screens.
+    queryClient.invalidateQueries({ queryKey: ["users"] });
+  };
 }
 
 export function useUpdateEmployee(id: string) {

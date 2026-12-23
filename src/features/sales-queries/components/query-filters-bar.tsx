@@ -20,11 +20,13 @@ export function QueryFiltersBar({
   onChange: (filters: ListSalesQueriesFilters) => void;
 }) {
   const { data: departments = [] } = useDepartments();
+  const PRIORITY_ITEMS = { LOW: "Low", MEDIUM: "Medium", HIGH: "High", URGENT: "Urgent" } as const;
   const hasFilters = !!(filters.status || filters.priority || filters.departmentId);
 
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2">
       <Select
+        items={STATUS_LABELS}
         value={filters.status}
         onValueChange={(value) => onChange({ ...filters, status: value as ListSalesQueriesFilters["status"] })}
       >
@@ -41,6 +43,7 @@ export function QueryFiltersBar({
       </Select>
 
       <Select
+        items={PRIORITY_ITEMS}
         value={filters.priority}
         onValueChange={(value) => onChange({ ...filters, priority: value as ListSalesQueriesFilters["priority"] })}
       >
@@ -50,13 +53,14 @@ export function QueryFiltersBar({
         <SelectContent>
           {PRIORITY_OPTIONS.map((priority) => (
             <SelectItem key={priority} value={priority}>
-              {priority}
+              {PRIORITY_ITEMS[priority]}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
 
       <Select
+        items={Object.fromEntries(departments.map((d) => [d.id, d.name]))}
         value={filters.departmentId}
         onValueChange={(value) => onChange({ ...filters, departmentId: value ?? undefined })}
       >

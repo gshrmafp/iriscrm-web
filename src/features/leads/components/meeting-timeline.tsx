@@ -18,7 +18,7 @@ export function MeetingTimeline({ meetings }: { meetings: LeadMeeting[] }) {
           className="rounded-lg border border-border/60 bg-background p-3"
         >
           <div className="flex items-start gap-2.5">
-            <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+            <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-purple/10 text-purple">
               <CalendarClock className="size-3.5" />
             </div>
             <div className="min-w-0 flex-1 space-y-1">

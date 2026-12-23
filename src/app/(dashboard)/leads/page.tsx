@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
 import { PageHeader } from "@/components/layout/page-header";
@@ -8,9 +8,11 @@ import { DataTable } from "@/components/data-table/data-table";
 import { PaginationBar } from "@/components/data-table/pagination-bar";
 import { StatusBadge, leadStatusTone, opportunityStageTone } from "@/components/status-badge";
 import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
-import { Plus } from "lucide-react";
+import { MapPin, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import { useLeads, useLeadStatusSummary } from "@/features/leads/hooks";
 import { useUserDirectory } from "@/features/identity/hooks";
 import { useAuth } from "@/features/auth/AuthProvider";
@@ -63,32 +65,117 @@ function isLeadStageFilter(value: string | null): value is LeadStageFilter {
   return !!value && STAGE_FILTER_VALUES.has(value as LeadStageFilter);
 }
 
+const TONE_DOT: Record<string, string> = {
+  success: "bg-success-solid",
+  danger: "bg-danger-solid",
+  warning: "bg-warning-solid",
+  info: "bg-info-solid",
+  purple: "bg-purple",
+  teal: "bg-teal",
+  neutral: "bg-muted-foreground/50",
+};
+
+const STAGE_TONE: Record<LeadStageFilter, string> = {
+  NEW_LEAD: "info",
+  CONTACTED: "info",
+  QUALIFIED: "success",
+  QUOTATION: "warning",
+  MEETING: "purple",
+  PURCHASE_ORDER: "success",
+  LOST: "danger",
+};
+
+const ALL_STAGES = "ALL";
+const STAGE_ITEMS: Record<string, string> = {
+  [ALL_STAGES]: "All stages",
+  ...Object.fromEntries(STAGE_OPTIONS.map((o) => [o.value, o.label])),
+};
+
+const dateFmt = new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+
+function initials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() || "?";
+}
+
+function PersonCell({ name }: { name: string }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <span
+        aria-hidden
+        className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-2xs font-medium text-muted-foreground"
+      >
+        {initials(name)}
+      </span>
+      <span className="truncate">{name}</span>
+    </span>
+  );
+}
+
+// A lead is a "draft" only while it's still a NEW lead whose capture wizard
+// wasn't finished. Imported/qualified leads can carry currentStep 1 too, so
+// currentStep alone would flag almost every row.
+function isDraft(lead: Lead) {
+  return lead.status === "NEW" && !lead.opportunity && (lead.currentStep ?? 3) < 3;
+}
+
 function useColumns(nameFor: (id: string) => string): ColumnDef<Lead>[] {
   return [
-    { accessorKey: "refNo", header: "Ref #" },
+    {
+      accessorKey: "refNo",
+      header: "Ref #",
+      cell: ({ row }) => (
+        <span className="font-mono text-xs text-muted-foreground tabular-nums">{row.original.refNo}</span>
+      ),
+    },
     {
       accessorKey: "contactName",
       header: "Contact",
-      cell: ({ row }) => (
-        <span className="flex items-center gap-1.5">
-          {row.original.contactName || <span className="italic text-muted-foreground">Pending</span>}
-          {(row.original.currentStep ?? 3) < 3 && (
-            <Badge variant="outline" className="text-[10px] px-1.5 py-0 text-amber-600 border-amber-300">
-              Draft
-            </Badge>
-          )}
-        </span>
-      ),
+      cell: ({ row }) => {
+        const lead = row.original;
+        return (
+          <div className="min-w-0 max-w-64">
+            <div className="flex items-center gap-2">
+              <span className="truncate font-medium text-foreground">
+                {lead.contactName || <span className="font-normal italic text-muted-foreground">Pending</span>}
+              </span>
+              {isDraft(lead) && (
+                <span className="shrink-0 rounded-sm border border-border px-1.5 text-2xs leading-4 text-muted-foreground">
+                  Draft
+                </span>
+              )}
+            </div>
+            {(lead.contactPhone || lead.contactEmail) && (
+              <div className="truncate text-xs text-muted-foreground">
+                {lead.contactPhone || lead.contactEmail}
+              </div>
+            )}
+          </div>
+        );
+      },
     },
-    { accessorKey: "companyName", header: "Company" },
     {
-      accessorKey: "visitLocation",
-      header: "Visit location",
-      cell: ({ row }) => row.original.visitLocation || "—",
+      accessorKey: "companyName",
+      header: "Company",
+      cell: ({ row }) => {
+        const { companyName, visitLocation } = row.original;
+        if (!companyName && !visitLocation) return <span className="text-muted-foreground">—</span>;
+        return (
+          <div className="min-w-0 max-w-64">
+            <div className="truncate">{companyName || <span className="text-muted-foreground">—</span>}</div>
+            {visitLocation && (
+              <div className="flex items-center gap-1 truncate text-xs text-muted-foreground">
+                <MapPin className="size-3 shrink-0" />
+                <span className="truncate">{visitLocation}</span>
+              </div>
+            )}
+          </div>
+        );
+      },
     },
     {
       accessorKey: "status",
-      header: "Status",
+      header: "Stage",
       cell: ({ row }) => {
         const stage = deriveLeadStage(row.original);
         return <StatusBadge label={stage.label} tone={stage.tone} />;
@@ -97,7 +184,16 @@ function useColumns(nameFor: (id: string) => string): ColumnDef<Lead>[] {
     {
       accessorKey: "createdBy",
       header: "Created by",
-      cell: ({ row }) => nameFor(row.original.createdBy),
+      cell: ({ row }) => <PersonCell name={nameFor(row.original.createdBy)} />,
+    },
+    {
+      accessorKey: "createdAt",
+      header: "Created",
+      cell: ({ row }) => (
+        <span className="whitespace-nowrap text-muted-foreground tabular-nums">
+          {dateFmt.format(new Date(row.original.createdAt))}
+        </span>
+      ),
     },
   ];
 }
@@ -115,12 +211,22 @@ export default function LeadsPage() {
       ...(ownerIdParam ? { ownerId: ownerIdParam } : {}),
     };
   });
+  const [searchText, setSearchText] = useState(filters.search ?? "");
   const { data, isLoading } = useLeads(filters);
   const router = useRouter();
   const { user } = useAuth();
   const { data: users = [] } = useUserDirectory();
   const canFilterByOwner = !!user && CAN_FILTER_BY_OWNER.includes(user.role);
   const { data: statusSummary = [] } = useLeadStatusSummary(filters.ownerId);
+
+  // Debounce typing so every keystroke doesn't fire a request.
+  useEffect(() => {
+    const next = searchText.trim() || undefined;
+    const t = setTimeout(() => {
+      setFilters((prev) => (prev.search === next ? prev : { ...prev, search: next, page: 1 }));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [searchText]);
 
   const userOptions: ComboboxOption[] = useMemo(
     () => users.map((u) => ({ value: u.id, label: u.name, description: u.email })),
@@ -133,6 +239,13 @@ export default function LeadsPage() {
   }, [users]);
   const columns = useColumns(nameFor);
 
+  const hasFilters = !!(filters.search || filters.stage || filters.ownerId);
+  const clearFilters = () => {
+    setSearchText("");
+    setFilters((prev) => ({ ...DEFAULT_FILTERS, pageSize: prev.pageSize }));
+  };
+  const total = data?.total ?? 0;
+
   return (
     <div>
       <PageHeader
@@ -141,81 +254,103 @@ export default function LeadsPage() {
         actions={
           <Button size="sm" onClick={() => router.push("/leads/new")}>
             <Plus className="size-4" />
-            New Lead
+            New lead
           </Button>
         }
       />
+
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <input
-          placeholder="Search by contact, company, phone or email…"
-          defaultValue={filters.search}
-          onChange={(event) =>
-            setFilters((prev) => ({ ...prev, search: event.target.value || undefined, page: 1 }))
-          }
-          className="w-full max-w-sm rounded-xl border border-border bg-card px-4 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/50 transition-all"
-        />
-        <select
-          value={filters.stage ?? ""}
-          onChange={(event) =>
+        <div className="relative w-full sm:w-80">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={searchText}
+            onChange={(event) => setSearchText(event.target.value)}
+            placeholder="Search name, company or phone"
+            aria-label="Search leads"
+            className="pl-9"
+          />
+        </div>
+        <Select
+          items={STAGE_ITEMS}
+          value={filters.stage ?? ALL_STAGES}
+          onValueChange={(value) =>
             setFilters((prev) => ({
               ...prev,
-              stage: (event.target.value || undefined) as LeadStageFilter | undefined,
+              stage: value && value !== ALL_STAGES ? (value as LeadStageFilter) : undefined,
               page: 1,
             }))
           }
-          className="rounded-xl border border-border bg-card px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/50 transition-all"
         >
-          <option value="">All statuses</option>
-          {STAGE_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+          <SelectTrigger className="w-48" aria-label="Filter by stage">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL_STAGES}>All stages</SelectItem>
+            {STAGE_OPTIONS.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                <span aria-hidden className={cn("size-2 rounded-full", TONE_DOT[STAGE_TONE[option.value]])} />
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         {canFilterByOwner ? (
-          <div className="w-full max-w-xs">
+          <div className="w-full sm:w-64">
             <Combobox
               items={userOptions}
               value={filters.ownerId ?? null}
               onValueChange={(value) =>
                 setFilters((prev) => ({ ...prev, ownerId: value ?? undefined, page: 1 }))
               }
-              placeholder="View leads by user…"
+              placeholder="All owners"
               emptyMessage="No users found."
             />
           </div>
         ) : null}
+        {hasFilters ? (
+          <Button variant="ghost" size="sm" onClick={clearFilters} className="text-muted-foreground">
+            <X className="size-3.5" />
+            Clear
+          </Button>
+        ) : null}
+        <span className="ml-auto text-sm text-muted-foreground tabular-nums">
+          {isLoading ? "Loading…" : `${total.toLocaleString("en-IN")} ${total === 1 ? "lead" : "leads"}`}
+        </span>
       </div>
+
       {canFilterByOwner && filters.ownerId ? (
-        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm">
-          <span className="text-muted-foreground">
-            {selectedOwnerName ?? "This user"}&apos;s leads —
-          </span>
+        <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg border bg-card px-4 py-3 text-sm">
+          <PersonCell name={selectedOwnerName ?? "This user"} />
+          <span className="hidden h-5 w-px bg-border sm:block" aria-hidden />
           {STATUS_OPTIONS.map((option) => {
             const count = statusSummary.find((s) => s.status === option.value)?.count ?? 0;
             return (
-              <span key={option.value} className="flex items-center gap-1">
-                <StatusBadge label={option.label} tone={leadStatusTone(option.value)} />
-                <span className="font-medium text-foreground">{count}</span>
+              <span key={option.value} className="flex items-center gap-2">
+                <span
+                  aria-hidden
+                  className={cn("size-2 rounded-full", TONE_DOT[leadStatusTone(option.value)])}
+                />
+                <span className="text-muted-foreground">{option.label}</span>
+                <span className="font-semibold text-foreground tabular-nums">{count.toLocaleString("en-IN")}</span>
               </span>
             );
           })}
-          <span className="ml-auto text-muted-foreground">
-            Total: <span className="font-medium text-foreground">{data?.total ?? 0}</span>
-          </span>
         </div>
       ) : null}
+
       <DataTable
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}
-        emptyMessage="No leads yet — capture your first lead to get started."
+        emptyMessage={
+          hasFilters ? "No leads match these filters." : "No leads yet — capture your first lead to get started."
+        }
         onRowClick={(lead) => router.push(`/leads/${lead.id}`)}
       />
       <PaginationBar
         page={data?.page ?? filters.page ?? 1}
         pageSize={data?.pageSize ?? filters.pageSize ?? 25}
-        total={data?.total ?? 0}
+        total={total}
         totalPages={data?.totalPages ?? 0}
         onPageChange={(page) => setFilters((prev) => ({ ...prev, page }))}
         onPageSizeChange={(pageSize) => setFilters((prev) => ({ ...prev, pageSize, page: 1 }))}

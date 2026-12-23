@@ -192,6 +192,8 @@ export interface Opportunity {
   poAmount?: string | null;
   stageHistory?: StageHistoryEntry[];
   quotations?: Quotation[];
+  /** Included by the list endpoint (GET /opportunities). */
+  lead?: Pick<Lead, "id" | "refNo" | "contactName" | "companyName"> | null;
 }
 
 export type QuotationStatus =

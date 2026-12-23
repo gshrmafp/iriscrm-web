@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FileText, Plus } from "lucide-react";
+import { FilePen, Plus } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/status-badge";
@@ -18,23 +18,28 @@ export function CorrectionRequestsCard({ onRequest }: { onRequest: () => void })
   return (
     <Card className="gap-0 overflow-hidden py-0">
       <CardTitleRow
-        icon={FileText}
-        title="My Correction Requests"
+        icon={FilePen}
+        title="My correction requests"
         right={
-          <Link href="/hr/attendance/regularizations" className="text-sm font-medium text-primary hover:underline">
-            View All
-          </Link>
+          <div className="flex items-center gap-3">
+            <Link href="/hr/attendance/regularizations" className="text-[13px] font-medium text-primary hover:underline">
+              View all
+            </Link>
+            <Button size="sm" variant="outline" onClick={onRequest}>
+              <Plus className="size-3.5" /> New request
+            </Button>
+          </div>
         }
       />
-      <div className="space-y-4 p-5">
+      <div className="p-5">
         {isLoading ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : rows.length === 0 ? (
-          <p className="rounded-lg border border-dashed py-6 text-center text-sm text-muted-foreground">No correction requests yet.</p>
+          <p className="py-4 text-center text-sm text-muted-foreground">No correction requests yet. Use <span className="font-medium text-foreground">New request</span> to fix a missed or wrong punch.</p>
         ) : (
-          <div className="overflow-hidden rounded-lg border">
+          <div className="overflow-hidden rounded-md border">
             <table className="w-full text-sm">
-              <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
+              <thead className="border-b bg-muted/50 text-left text-xs text-muted-foreground">
                 <tr>
                   <th className="px-3 py-2 font-medium">Request Date</th>
                   <th className="px-3 py-2 font-medium">Type</th>
@@ -57,9 +62,6 @@ export function CorrectionRequestsCard({ onRequest }: { onRequest: () => void })
             </table>
           </div>
         )}
-        <Button variant="outline" className="h-10 w-full border-primary/40 text-primary hover:bg-primary/5" onClick={onRequest}>
-          <Plus className="size-4" /> Request Correction
-        </Button>
       </div>
     </Card>
   );
