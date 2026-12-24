@@ -2,6 +2,7 @@ import { apiClient } from "@/lib/api-client";
 import type { paths } from "@/types/api.generated";
 import type {
   EffectivePermissions,
+  PermissionMatrix,
   PermissionOverride,
   Region,
   Role,
@@ -106,6 +107,11 @@ export async function resetUserPassword(
   payload: { newPassword: string },
 ): Promise<{ message: string }> {
   const { data } = await apiClient.post<{ message: string }>(`/users/${id}/password`, payload);
+  return data;
+}
+
+export async function getPermissionMatrix(): Promise<PermissionMatrix> {
+  const { data } = await apiClient.get<PermissionMatrix>("/permissions/matrix");
   return data;
 }
 

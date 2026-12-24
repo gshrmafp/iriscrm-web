@@ -3,162 +3,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  LayoutDashboard,
-  Users,
-  Target,
-  Package,
-  MapPin,
-  ShieldCheck,
-  ChevronDown,
-  Briefcase,
-  BarChart3,
-  UserRound,
-  IdCard,
-  Network,
-  Building2,
-  UserPlus,
-  Contact,
-  Settings2,
-  ListChecks,
-  KeyRound,
-  Fingerprint,
-  CalendarCheck,
-  LayoutList,
-  Camera,
-  FilePenLine,
-  Settings,
-  Palmtree,
-  CalendarHeart,
-  CalendarRange,
-  PartyPopper,
-  SlidersHorizontal,
-  Palette,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Menu,
-  X,
-} from "lucide-react";
+import { ChevronDown, PanelLeftClose, PanelLeftOpen, Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BrandLogo } from "@/components/layout/brand-logo";
 import { useAuth } from "@/features/auth/AuthProvider";
-import { isRegionalAdminOrAbove } from "@/lib/permissions";
-import { HR_PERMISSIONS, useMyPermissions } from "@/features/auth/use-my-permissions";
+import { useMyPermissions } from "@/features/auth/use-my-permissions";
+import { ALL_SECTIONS, isGroup, leavesOf, type NavEntry, type NavGroup, type NavLeaf, type NavSection } from "@/components/layout/nav-config";
 import { motion, AnimatePresence } from "framer-motion";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-
-type Icon = typeof LayoutDashboard;
-
-interface NavLeaf {
-  href: string;
-  label: string;
-  icon: Icon;
-  /** Permission key needed to see this item (the API enforces it regardless). */
-  permission?: string;
-}
-
-interface NavGroup {
-  id: string;
-  label: string;
-  icon: Icon;
-  children: NavLeaf[];
-}
-
-type NavEntry = NavLeaf | NavGroup;
-
-interface NavSection {
-  id: string;
-  title: string;
-  icon: Icon;
-  /** Permission needed to see the section at all. */
-  permission?: string;
-  entries: NavEntry[];
-}
-
-const isGroup = (entry: NavEntry): entry is NavGroup => "children" in entry;
-
-const SECTIONS: NavSection[] = [
-  {
-    id: "sales",
-    title: "Sales Pipeline",
-    icon: Briefcase,
-    permission: "sales.lead.view",
-    entries: [
-      { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-      { href: "/leads", label: "Leads", icon: Users },
-      { href: "/opportunities", label: "Opportunities", icon: Target },
-      { href: "/sales-queries/dashboard", label: "Query Dashboard", icon: BarChart3 },
-      { href: "/catalog/items", label: "Catalog", icon: Package },
-    ],
-  },
-  {
-    id: "hrms",
-    title: "HRMS",
-    icon: IdCard,
-    permission: HR_PERMISSIONS.EMPLOYEE_VIEW,
-    entries: [
-      {
-        id: "hr-attendance",
-        label: "Attendance",
-        icon: Fingerprint,
-        children: [
-          { href: "/hr/attendance", label: "My Attendance", icon: CalendarCheck, permission: HR_PERMISSIONS.ATTENDANCE_SELF },
-          { href: "/hr/attendance/team", label: "Team Board", icon: LayoutList, permission: HR_PERMISSIONS.ATTENDANCE_TEAM },
-          { href: "/hr/attendance/log", label: "Punch Log", icon: Camera, permission: HR_PERMISSIONS.ATTENDANCE_TEAM },
-          { href: "/hr/attendance/regularizations", label: "Corrections", icon: FilePenLine, permission: HR_PERMISSIONS.ATTENDANCE_SELF },
-          { href: "/hr/attendance/settings", label: "Geofences & Shifts", icon: Settings, permission: HR_PERMISSIONS.SHIFT_MANAGE },
-        ],
-      },
-      {
-        id: "hr-leave",
-        label: "Leave",
-        icon: Palmtree,
-        children: [
-          { href: "/hr/leave", label: "My Leave", icon: CalendarHeart, permission: HR_PERMISSIONS.LEAVE_APPLY },
-          { href: "/hr/leave/approvals", label: "Approvals", icon: ListChecks, permission: HR_PERMISSIONS.LEAVE_APPROVE },
-          { href: "/hr/leave/calendar", label: "Team Calendar", icon: CalendarRange, permission: HR_PERMISSIONS.LEAVE_APPLY },
-          { href: "/hr/leave/holidays", label: "Holidays", icon: PartyPopper, permission: HR_PERMISSIONS.LEAVE_APPLY },
-          { href: "/hr/leave/reports", label: "Leave Reports", icon: BarChart3, permission: HR_PERMISSIONS.LEAVE_MANAGE },
-          { href: "/hr/leave/settings", label: "Leave Settings", icon: SlidersHorizontal, permission: HR_PERMISSIONS.LEAVE_MANAGE },
-        ],
-      },
-      {
-        id: "hr-employees",
-        label: "Employees",
-        icon: Users,
-        children: [
-          { href: "/hr/employees", label: "Directory", icon: Contact },
-          { href: "/hr/employees/new", label: "Onboard Employee", icon: UserPlus, permission: HR_PERMISSIONS.EMPLOYEE_MANAGE },
-        ],
-      },
-      {
-        id: "hr-organization",
-        label: "Organization",
-        icon: Building2,
-        children: [
-          { href: "/hr/organization/chart", label: "Org Chart", icon: Network },
-          { href: "/hr/organization", label: "Departments & Setup", icon: Settings2, permission: HR_PERMISSIONS.ORG_MANAGE },
-        ],
-      },
-      { href: "/hr/me", label: "My Profile", icon: UserRound },
-    ],
-  },
-];
-
-const ADMIN_SECTION: NavSection = {
-  id: "admin",
-  title: "Administration",
-  icon: ShieldCheck,
-  entries: [
-    { href: "/admin/regions", label: "Regions", icon: MapPin },
-    { href: "/admin/users", label: "Users", icon: Users },
-    { href: "/admin/permissions", label: "Permissions", icon: KeyRound },
-    { href: "/admin/picklists", label: "Picklists", icon: ListChecks },
-    { href: "/admin/branding", label: "Branding & Theme", icon: Palette, permission: "settings.branding.manage" },
-  ],
-};
 
 // Sibling routes can share a path prefix ("/hr/organization" is a prefix of
 // "/hr/organization/chart"; "/hr/employees" of "/hr/employees/new"). Only the
@@ -173,7 +27,6 @@ function findActiveHref(pathname: string, leaves: NavLeaf[]): string | undefined
   return best;
 }
 
-const leavesOf = (entries: NavEntry[]): NavLeaf[] => entries.flatMap((e) => (isGroup(e) ? e.children : [e]));
 
 // Open/closed state per section or group, remembered per browser. Anything
 // holding the current page is always forced open so you never lose your place.
@@ -289,23 +142,22 @@ function useNav() {
   const { user } = useAuth();
   const { has, isLoading } = useMyPermissions();
 
-  // Until permissions load, show Sales to everyone except HR admins (who have
-  // no Sales access) so the sidebar doesn't flash empty.
-  const canSee = (permission?: string, sectionId?: string) => {
-    if (!permission) return true;
+  // Every menu item is gated by its own permission key, so per-user overrides
+  // (Admin → Permissions) show or hide single items. Until permissions load,
+  // show Sales to everyone except HR admins (who have no Sales access) so the
+  // sidebar doesn't flash empty.
+  const canSee = (permission: string, sectionId: string) => {
     if (isLoading) return sectionId === "sales" && user?.role !== "HR_ADMIN";
     return has(permission);
   };
 
-  const filterEntries = (entries: NavEntry[]): NavEntry[] =>
+  const filterEntries = (entries: NavEntry[], sectionId: string): NavEntry[] =>
     entries
-      .map((entry) => (isGroup(entry) ? { ...entry, children: entry.children.filter((c) => canSee(c.permission)) } : entry))
-      .filter((entry) => (isGroup(entry) ? entry.children.length > 0 : canSee(entry.permission)));
+      .map((entry) => (isGroup(entry) ? { ...entry, children: entry.children.filter((c) => canSee(c.permission, sectionId)) } : entry))
+      .filter((entry) => (isGroup(entry) ? entry.children.length > 0 : canSee(entry.permission, sectionId)));
 
-  const sections = [
-    ...SECTIONS.filter((s) => canSee(s.permission, s.id)),
-    ...(isRegionalAdminOrAbove(user?.role) ? [ADMIN_SECTION] : []),
-  ].map((s) => ({ ...s, entries: filterEntries(s.entries) }));
+  // A section appears when at least one of its items is visible.
+  const sections = ALL_SECTIONS.map((s) => ({ ...s, entries: filterEntries(s.entries, s.id) })).filter((s) => s.entries.length > 0);
 
   const activeHref = findActiveHref(pathname, sections.flatMap((s) => leavesOf(s.entries)));
   return { sections, activeHref, pathname };

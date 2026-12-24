@@ -32,7 +32,10 @@ export function useMyPermissions() {
       return data;
     },
     enabled: !!user,
-    staleTime: 5 * 60_000,
+    // Short, and refreshed on focus, so a permission change made by an admin
+    // (e.g. hiding a menu item) reaches this user within a minute.
+    staleTime: 60_000,
+    refetchOnWindowFocus: true,
   });
   const keys = useMemo(() => new Set(query.data ?? []), [query.data]);
   const has = useCallback((key: string) => keys.has(key), [keys]);

@@ -7,6 +7,7 @@ export const identityKeys = {
   usersList: (filters: api.ListUsersFilters) => ["users", "list", filters] as const,
   userDirectory: ["users", "directory"] as const,
   permissions: (userId: string) => ["users", userId, "permissions"] as const,
+  permissionMatrix: ["permissions", "matrix"] as const,
   detail: (userId: string) => ["users", userId] as const,
 };
 
@@ -91,6 +92,15 @@ export function useUpdateUser(userId: string) {
 export function useResetUserPassword(userId: string) {
   return useMutation({
     mutationFn: (newPassword: string) => api.resetUserPassword(userId, { newPassword }),
+  });
+}
+
+export function usePermissionMatrix(enabled = true) {
+  return useQuery({
+    queryKey: identityKeys.permissionMatrix,
+    queryFn: api.getPermissionMatrix,
+    enabled,
+    staleTime: 5 * 60_000,
   });
 }
 

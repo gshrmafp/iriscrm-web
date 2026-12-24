@@ -43,6 +43,13 @@ export const PERMISSION_CATALOG: PermissionCatalogGroup[] = [
     ],
   },
   {
+    group: "Customers",
+    items: [
+      { key: "sales.customer.view", label: "View Customers", description: "View customer accounts visible to the user's scope" },
+      { key: "sales.customer.create", label: "Create Customers", description: "Add new customer accounts" },
+    ],
+  },
+  {
     group: "Opportunities",
     items: [
       { key: "sales.opportunity.view", label: "View Opportunities", description: "View opportunities visible to the user's scope" },
@@ -113,4 +120,49 @@ export const PERMISSION_CATALOG: PermissionCatalogGroup[] = [
       { key: "picklist.manage", label: "Manage Picklists", description: "Manage Lead Source / Product Interest options" },
     ],
   },
+  {
+    group: "Settings",
+    items: [
+      { key: "settings.branding.manage", label: "Manage Branding & Theme", description: "Change company colours and logo for everyone" },
+    ],
+  },
+  {
+    group: "HR · People",
+    items: [
+      { key: "hr.employee.view", label: "View Employees", description: "Open the HR area: own profile, directory and org chart (others only within the user's HR scope)" },
+      { key: "hr.employee.manage", label: "Manage Employees", description: "Onboard employees and edit their HR records" },
+      { key: "hr.employee.sensitive.view", label: "View Sensitive HR Data", description: "See bank, PAN, Aadhaar and salary details" },
+      { key: "hr.org.manage", label: "Manage Organization", description: "Departments, designations, branches and work locations" },
+      { key: "hr.dashboard.view", label: "View HR Dashboard", description: "Headcount and HR overview widgets" },
+      { key: "hr.approval.act", label: "Act on Approvals", description: "Approve or reject requests routed to the user" },
+      { key: "hr.settings.manage", label: "Manage HR Settings", description: "Company-wide HR configuration" },
+    ],
+  },
+  {
+    group: "HR · Attendance",
+    items: [
+      { key: "hr.attendance.self", label: "Own Attendance", description: "Punch in/out with selfie and request corrections" },
+      { key: "hr.attendance.team", label: "Team Attendance", description: "See the team board and punch log of the user's reports" },
+      { key: "hr.attendance.manage", label: "Manage Attendance", description: "Edit attendance records and approve corrections company-wide" },
+      { key: "hr.shift.manage", label: "Manage Shifts & Geofences", description: "Configure shifts, office geofences and assignments" },
+    ],
+  },
+  {
+    group: "HR · Leave",
+    items: [
+      { key: "hr.leave.apply", label: "Apply for Leave", description: "Apply for leave, see balances, team calendar and holidays" },
+      { key: "hr.leave.approve", label: "Approve Leave", description: "Approve or reject leave of the user's reports" },
+      { key: "hr.leave.manage", label: "Manage Leave", description: "Leave types, policies, balances and leave reports" },
+      { key: "hr.holiday.manage", label: "Manage Holidays", description: "Add and edit the holiday calendar" },
+    ],
+  },
 ];
+
+/** Catalog entry for a key, if the key is described here. */
+export function catalogItem(key: string): (PermissionCatalogItem & { group: string }) | undefined {
+  for (const g of PERMISSION_CATALOG) {
+    const item = g.items.find((i) => i.key === key);
+    if (item) return { ...item, group: g.group };
+  }
+  return undefined;
+}

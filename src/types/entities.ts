@@ -53,6 +53,12 @@ export interface EffectivePermissions {
   overrides: PermissionOverride[];
 }
 
+/** GET /permissions/matrix (Super Admin): every key and the roles holding it by default. */
+export interface PermissionMatrix {
+  roles: Role[];
+  keys: { key: string; roles: Role[] }[];
+}
+
 // Lead Source is now an admin-managed picklist rather than a fixed enum —
 // any non-empty string matching an active PicklistOption(LEAD_SOURCE) code.
 export type LeadSource = string;
