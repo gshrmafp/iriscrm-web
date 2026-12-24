@@ -80,6 +80,7 @@ export function CommentComposer({
           ref={textareaRef}
           rows={compact ? 2 : 3}
           placeholder={parentId ? "Write a reply… use @ to mention a teammate" : "Add a comment… use @ to mention a teammate"}
+          maxLength={2000}
           value={body}
           onChange={onChange}
           autoFocus={compact}

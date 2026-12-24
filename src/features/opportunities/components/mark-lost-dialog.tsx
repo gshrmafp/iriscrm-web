@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { useMarkOpportunityLost } from "@/features/opportunities/hooks";
 import { getApiErrorMessage } from "@/lib/api-client";
+import { LIMITS, MESSAGES } from "@/lib/validation/patterns";
 
 export function MarkOpportunityLostDialog({
   opportunityId,
@@ -28,12 +29,18 @@ export function MarkOpportunityLostDialog({
 }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const markLost = useMarkOpportunityLost(opportunityId);
 
   async function onConfirm() {
-    if (!reason.trim()) return;
+    const t = reason.trim();
+    if (t.length < LIMITS.reason.min) {
+      setError(t ? MESSAGES.minChars(LIMITS.reason.min) : "Enter the reason");
+      return;
+    }
+    setError(null);
     try {
-      await markLost.mutateAsync({ reason });
+      await markLost.mutateAsync({ reason: t });
       toast.success("Opportunity marked lost");
       setOpen(false);
     } catch (error) {
@@ -56,15 +63,26 @@ export function MarkOpportunityLostDialog({
             id="reason"
             rows={3}
             value={reason}
-            onChange={(e) => setReason(e.target.value)}
+            maxLength={LIMITS.reason.max}
+            aria-invalid={!!error || undefined}
+            onChange={(e) => {
+              setReason(e.target.value);
+              if (error) setError(null);
+            }}
             placeholder="Lost to competitor"
           />
+          <div className="flex items-start justify-between gap-2">
+            {error ? <p className="text-xs text-destructive">{error}</p> : <span />}
+            <span className="text-xs tabular-nums text-muted-foreground">
+              {reason.length}/{LIMITS.reason.max}
+            </span>
+          </div>
         </div>
         <DialogFooter>
           <Button
             variant="destructive"
             onClick={onConfirm}
-            disabled={markLost.isPending || !reason.trim()}
+            disabled={markLost.isPending}
           >
             {markLost.isPending ? "Saving…" : "Confirm lost"}
           </Button>

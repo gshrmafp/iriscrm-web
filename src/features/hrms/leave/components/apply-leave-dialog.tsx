@@ -15,6 +15,7 @@ import { previewLeave } from "@/features/hrms/leave/api";
 import { leaveKeys, useApplyLeave, useLeaveTypes, useMyBalances } from "@/features/hrms/leave/hooks";
 import { daysWord, formatDays, fromIsoDate, longDate, shortDate, toIsoDate } from "@/features/hrms/leave/utils";
 import { getApiErrorMessage } from "@/lib/api-client";
+import { MESSAGES } from "@/lib/validation/patterns";
 import { cn } from "@/lib/utils";
 import type { LeaveSession } from "@/types/entities";
 
@@ -220,6 +221,16 @@ export function ApplyLeaveDialog({
             <div className="space-y-1.5">
               <Label htmlFor="leaveReason">Reason</Label>
               <Textarea id="leaveReason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Family function in Jaipur" maxLength={1000} />
+              <div className="flex items-start justify-between gap-2">
+                {reason.length > 0 && reason.trim().length < 3 ? (
+                  <p className="text-xs text-destructive">{MESSAGES.minChars(3)}</p>
+                ) : (
+                  <span />
+                )}
+                <span className="text-xs tabular-nums text-muted-foreground">
+                  {reason.length}/1000
+                </span>
+              </div>
             </div>
 
             <div className="space-y-1.5">

@@ -27,7 +27,9 @@ import { EmployeeDetailsForm } from "@/features/hrms/employees/components/employ
 import { StatutoryPanel } from "@/features/hrms/employees/components/statutory-panel";
 import { FormActions, FormField, FormLayout, FormSection } from "@/features/hrms/employees/components/form-layout";
 import { LIFECYCLE_LABELS } from "@/features/hrms/constants";
-import { getApiErrorMessage } from "@/lib/api-client";
+import { applyServerErrors, getApiErrorMessage } from "@/lib/api-client";
+import { email, personName } from "@/lib/validation/fields";
+import { fieldInput } from "@/lib/validation/input-props";
 import { ROLES } from "@/lib/permissions";
 import type { Role } from "@/types/entities";
 
@@ -35,8 +37,8 @@ const ROLE_OPTIONS = Object.keys(ROLES) as Role[];
 const ROLE_ITEMS = Object.fromEntries(ROLE_OPTIONS.map((r) => [r, ROLES[r].label]));
 
 const schema = z.object({
-  name: z.string().trim().min(1, "Name is required"),
-  email: z.string().trim().email("Enter a valid email"),
+  name: personName(),
+  email: email(),
   role: z.custom<Role>((val) => ROLE_OPTIONS.includes(val as Role), "Pick a role"),
   regionId: z.string().min(1, "Region is required"),
   reportingToId: z.string().optional(),
@@ -79,8 +81,9 @@ export default function UserDetailsPage({ params }: { params: Promise<{ id: stri
     reset,
     watch,
     setValue,
+    setError,
     formState: { errors, isDirty },
-  } = useForm<FormValues>({ resolver: zodResolver(schema) });
+  } = useForm<FormValues>({ resolver: zodResolver(schema), mode: "onTouched" });
 
   // Data arrives async, so populate (and re-populate after saves) here.
   useEffect(() => {
@@ -107,7 +110,7 @@ export default function UserDetailsPage({ params }: { params: Promise<{ id: stri
       await updateUser.mutateAsync({ ...values, reportingToId: values.reportingToId || null });
       toast.success("Account updated");
     } catch (error) {
-      toast.error(getApiErrorMessage(error));
+      toast.error(applyServerErrors(error, setError, ["name", "email", "role", "regionId", "reportingToId"]));
     }
   }
 
@@ -224,10 +227,10 @@ export default function UserDetailsPage({ params }: { params: Promise<{ id: stri
                 <FormLayout layout="page">
                   <FormSection title="Account" description="Name and sign-in email. The email is their login.">
                     <FormField label="Full name" htmlFor="name" error={errors.name?.message}>
-                      <Input id="name" autoComplete="off" {...register("name")} />
+                      <Input id="name" {...fieldInput("personName", register("name"))} autoComplete="off" />
                     </FormField>
                     <FormField label="Work email" htmlFor="email" error={errors.email?.message}>
-                      <Input id="email" type="email" autoComplete="off" {...register("email")} />
+                      <Input id="email" {...fieldInput("email", register("email"))} autoComplete="off" />
                     </FormField>
                   </FormSection>
                   <FormSection

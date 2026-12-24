@@ -8,7 +8,7 @@ import { ArrowLeft, ArrowRight, Check, KeyRound } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FormField } from "@/components/ui/form-field";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
 import { Stepper } from "@/components/ui/stepper";
@@ -27,7 +27,17 @@ import {
   TASK_OWNER_LABELS,
   formatHrDate,
 } from "@/features/hrms/constants";
-import { getApiErrorMessage } from "@/lib/api-client";
+import { applyServerErrors } from "@/lib/api-client";
+import { fieldInput, sanitizeInput } from "@/lib/validation/input-props";
+import {
+  LIMITS,
+  MESSAGES,
+  isEmail,
+  isMobile,
+  isPersonName,
+  isValidDob,
+  passwordProblem,
+} from "@/lib/validation/patterns";
 import { ROLES } from "@/lib/permissions";
 import type { EmployeeLifecycleStatus, EmploymentType, Gender, Role } from "@/types/entities";
 
@@ -41,8 +51,6 @@ const STEPS = [
 // Only a Super Admin can hand these out (the API enforces the same rule).
 const PRIVILEGED_ROLES: Role[] = ["SUPER_ADMIN", "REGIONAL_ADMIN", "HR_ADMIN"];
 const JOIN_STATUSES: EmployeeLifecycleStatus[] = ["ONBOARDING", "PROBATION", "CONFIRMED"];
-const MOBILE_REGEX = /^(?:\+?91[-\s]?|0)?[6-9]\d{9}$/;
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type Values = {
   name: string;
@@ -68,6 +76,12 @@ type Values = {
 
 type Errors = Partial<Record<keyof Values, string>>;
 
+const STEP_FIELDS: Record<number, (keyof Values)[]> = {
+  1: ["name", "email", "password", "role", "regionId", "reportingToId"],
+  2: ["designationId", "departmentId", "employmentType", "lifecycleStatus", "joiningDate", "probationEndsOn", "noticePeriodDays", "workLocation"],
+  3: ["phone", "personalEmail", "dateOfBirth", "gender"],
+};
+
 function generatePassword() {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
   const bytes = new Uint32Array(10);
@@ -86,30 +100,25 @@ function validate(step: number, v: Values): Errors {
   const e: Errors = {};
   if (step === 1) {
     if (!v.name.trim()) e.name = "Name is required";
-    if (!EMAIL_REGEX.test(v.email.trim())) e.email = "Enter a valid work email";
-    if (v.password.length < 8) e.password = "At least 8 characters";
+    else if (!isPersonName(v.name)) e.name = MESSAGES.personName;
+    if (!isEmail(v.email)) e.email = MESSAGES.email;
+    const pw = passwordProblem(v.password);
+    if (pw) e.password = pw;
     if (!v.regionId) e.regionId = "Choose a branch";
   }
   if (step === 2) {
     if (!v.joiningDate) e.joiningDate = "Joining date is required";
     if (v.probationEndsOn && v.joiningDate && v.probationEndsOn < v.joiningDate) e.probationEndsOn = "Must be after the joining date";
-    if (v.noticePeriodDays && !/^\d{1,3}$/.test(v.noticePeriodDays)) e.noticePeriodDays = "Days, 0–365";
+    if (v.noticePeriodDays && !(/^\d{1,3}$/.test(v.noticePeriodDays) && Number(v.noticePeriodDays) <= 365))
+      e.noticePeriodDays = "Enter 0–365 days";
+    if (v.workLocation.trim().length > 200) e.workLocation = MESSAGES.maxChars(200);
   }
   if (step === 3) {
-    if (v.phone && !MOBILE_REGEX.test(v.phone.trim())) e.phone = "Enter a valid 10-digit mobile number";
-    if (v.personalEmail && !EMAIL_REGEX.test(v.personalEmail.trim())) e.personalEmail = "Enter a valid email";
+    if (v.phone.trim() && !isMobile(v.phone)) e.phone = MESSAGES.mobile;
+    if (v.personalEmail.trim() && !isEmail(v.personalEmail)) e.personalEmail = MESSAGES.email;
+    if (v.dateOfBirth && !isValidDob(new Date(v.dateOfBirth))) e.dateOfBirth = MESSAGES.dob;
   }
   return e;
-}
-
-function FormField({ id, label, error, hint, children }: { id?: string; label: string; error?: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <div className="space-y-2">
-      <Label htmlFor={id}>{label}</Label>
-      {children}
-      {error ? <p className="text-xs text-danger">{error}</p> : hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
-    </div>
-  );
 }
 
 const options = <T extends string>(labels: Record<T, string>, keys?: T[]) =>
@@ -129,6 +138,11 @@ export default function OnboardEmployeePage() {
   const onboard = useOnboardEmployee();
 
   const today = new Date().toISOString().slice(0, 10);
+  const maxDob = useMemo(() => {
+    const d = new Date();
+    d.setFullYear(d.getFullYear() - LIMITS.age.min);
+    return d.toISOString().slice(0, 10);
+  }, []);
   const [step, setStep] = useState(1);
   const [errors, setErrors] = useState<Errors>({});
   const [values, setValues] = useState<Values>(() => ({
@@ -209,7 +223,21 @@ export default function OnboardEmployeePage() {
       });
       router.push(`/hr/employees/${employee.userId}`);
     } catch (error) {
-      toast.error(getApiErrorMessage(error));
+      // Show the API's field errors on the step that has the field.
+      const found: Errors = {};
+      const message = applyServerErrors(
+        error,
+        ((name: keyof Values, e: { message: string }) => {
+          found[name] = e.message;
+        }) as never,
+        Object.keys(values),
+      );
+      if (Object.keys(found).length) {
+        setErrors(found);
+        const firstStep = [1, 2, 3].find((st) => STEP_FIELDS[st].some((f) => f in found));
+        if (firstStep) setStep(firstStep);
+      }
+      toast.error(message);
     }
   }
 
@@ -234,24 +262,31 @@ export default function OnboardEmployeePage() {
         <CardContent className="space-y-6 pt-2">
           {step === 1 ? (
             <div className="grid gap-4 sm:grid-cols-2">
-              <FormField id="name" label="Full name" error={errors.name}>
-                <Input id="name" value={values.name} onChange={(e) => set("name", e.target.value)} autoFocus />
+              <FormField htmlFor="name" label="Full name" error={errors.name}>
+                <Input
+                  id="name"
+                  value={values.name}
+                  maxLength={LIMITS.personName.max}
+                  autoCapitalize="words"
+                  onChange={(e) => set("name", sanitizeInput("personName", e.target.value))}
+                  autoFocus
+                />
               </FormField>
-              <FormField id="email" label="Work email (login)" error={errors.email}>
-                <Input id="email" type="email" value={values.email} onChange={(e) => set("email", e.target.value)} />
+              <FormField htmlFor="email" label="Work email (login)" error={errors.email}>
+                <Input id="email" type="email" inputMode="email" maxLength={LIMITS.email} autoComplete="off" value={values.email} onChange={(e) => set("email", sanitizeInput("email", e.target.value))} />
               </FormField>
-              <FormField id="password" label="Temporary password" error={errors.password} hint="They can change it after first sign-in.">
+              <FormField htmlFor="password" label="Temporary password" error={errors.password} hint={`${MESSAGES.password}. They can change it after first sign-in.`}>
                 <div className="flex gap-2">
-                  <Input id="password" value={values.password} onChange={(e) => set("password", e.target.value)} autoComplete="off" className="font-mono" />
+                  <Input id="password" value={values.password} maxLength={LIMITS.password.max} onChange={(e) => set("password", e.target.value)} autoComplete="off" className="font-mono" />
                   <Button type="button" variant="outline" size="icon" aria-label="Generate password" onClick={() => set("password", generatePassword())}>
                     <KeyRound className="size-4" />
                   </Button>
                 </div>
               </FormField>
-              <FormField id="role" label="App role" hint="Controls what they can do in IRIS.">
+              <FormField htmlFor="role" label="App role" hint="Controls what they can do in IRIS.">
                 <NativeSelect id="role" value={values.role} onChange={(v) => set("role", v as Role)} options={roleKeys.map((r) => ({ value: r, label: ROLES[r].label }))} />
               </FormField>
-              <FormField id="regionId" label="Branch" error={errors.regionId} hint={isSuperAdmin ? undefined : "You can onboard into your own branch."}>
+              <FormField htmlFor="regionId" label="Branch" error={errors.regionId} hint={isSuperAdmin ? undefined : "You can onboard into your own branch."}>
                 {isSuperAdmin ? (
                   <NativeSelect
                     id="regionId"
@@ -278,7 +313,7 @@ export default function OnboardEmployeePage() {
 
           {step === 2 ? (
             <div className="grid gap-4 sm:grid-cols-2">
-              <FormField id="designationId" label="Designation">
+              <FormField htmlFor="designationId" label="Designation">
                 <NativeSelect
                   id="designationId"
                   value={values.designationId}
@@ -287,7 +322,7 @@ export default function OnboardEmployeePage() {
                   options={designations.filter((d) => d.active).map((d) => ({ value: d.id, label: d.name }))}
                 />
               </FormField>
-              <FormField id="departmentId" label="Department">
+              <FormField htmlFor="departmentId" label="Department">
                 <NativeSelect
                   id="departmentId"
                   value={values.departmentId}
@@ -296,10 +331,10 @@ export default function OnboardEmployeePage() {
                   options={departments.map((d) => ({ value: d.id, label: d.name }))}
                 />
               </FormField>
-              <FormField id="employmentType" label="Employment type">
+              <FormField htmlFor="employmentType" label="Employment type">
                 <NativeSelect id="employmentType" value={values.employmentType} onChange={(v) => set("employmentType", v as EmploymentType)} options={options(EMPLOYMENT_TYPE_LABELS)} />
               </FormField>
-              <FormField id="lifecycleStatus" label="Starting status">
+              <FormField htmlFor="lifecycleStatus" label="Starting status">
                 <NativeSelect
                   id="lifecycleStatus"
                   value={values.lifecycleStatus}
@@ -307,12 +342,12 @@ export default function OnboardEmployeePage() {
                   options={options(LIFECYCLE_LABELS, JOIN_STATUSES)}
                 />
               </FormField>
-              <FormField id="joiningDate" label="Joining date" error={errors.joiningDate}>
+              <FormField htmlFor="joiningDate" label="Joining date" error={errors.joiningDate}>
                 <Input id="joiningDate" type="date" value={values.joiningDate} onChange={(e) => set("joiningDate", e.target.value)} />
               </FormField>
-              <FormField id="probationEndsOn" label="Probation ends" error={errors.probationEndsOn}>
+              <FormField htmlFor="probationEndsOn" label="Probation ends" error={errors.probationEndsOn}>
                 <div className="flex gap-2">
-                  <Input id="probationEndsOn" type="date" value={values.probationEndsOn} onChange={(e) => set("probationEndsOn", e.target.value)} />
+                  <Input id="probationEndsOn" type="date" min={values.joiningDate || undefined} value={values.probationEndsOn} onChange={(e) => set("probationEndsOn", e.target.value)} />
                   {[3, 6].map((m) => (
                     <Button
                       key={m}
@@ -328,27 +363,27 @@ export default function OnboardEmployeePage() {
                   ))}
                 </div>
               </FormField>
-              <FormField id="noticePeriodDays" label="Notice period (days)" error={errors.noticePeriodDays}>
-                <Input id="noticePeriodDays" inputMode="numeric" value={values.noticePeriodDays} onChange={(e) => set("noticePeriodDays", e.target.value)} />
+              <FormField htmlFor="noticePeriodDays" label="Notice period (days)" error={errors.noticePeriodDays}>
+                <Input id="noticePeriodDays" inputMode="numeric" maxLength={3} value={values.noticePeriodDays} onChange={(e) => set("noticePeriodDays", e.target.value.replace(/\D/g, ""))} />
               </FormField>
-              <FormField id="workLocation" label="Work location">
-                <Input id="workLocation" value={values.workLocation} onChange={(e) => set("workLocation", e.target.value)} placeholder="e.g. Gurugram office" />
+              <FormField htmlFor="workLocation" label="Work location" error={errors.workLocation}>
+                <Input id="workLocation" maxLength={200} value={values.workLocation} onChange={(e) => set("workLocation", e.target.value)} placeholder="e.g. Gurugram office" />
               </FormField>
             </div>
           ) : null}
 
           {step === 3 ? (
             <div className="grid gap-4 sm:grid-cols-2">
-              <FormField id="phone" label="Mobile" error={errors.phone}>
-                <Input id="phone" inputMode="tel" value={values.phone} onChange={(e) => set("phone", e.target.value)} />
+              <FormField htmlFor="phone" label="Mobile" error={errors.phone}>
+                <Input id="phone" placeholder="10-digit mobile" {...fieldInput("mobile", { onChange: (e) => set("phone", e.target.value) })} value={values.phone} />
               </FormField>
-              <FormField id="personalEmail" label="Personal email" error={errors.personalEmail}>
-                <Input id="personalEmail" type="email" value={values.personalEmail} onChange={(e) => set("personalEmail", e.target.value)} />
+              <FormField htmlFor="personalEmail" label="Personal email" error={errors.personalEmail}>
+                <Input id="personalEmail" {...fieldInput("email", { onChange: (e) => set("personalEmail", e.target.value) })} value={values.personalEmail} />
               </FormField>
-              <FormField id="dateOfBirth" label="Date of birth">
-                <Input id="dateOfBirth" type="date" max={today} value={values.dateOfBirth} onChange={(e) => set("dateOfBirth", e.target.value)} />
+              <FormField htmlFor="dateOfBirth" label="Date of birth" error={errors.dateOfBirth}>
+                <Input id="dateOfBirth" type="date" max={maxDob} value={values.dateOfBirth} onChange={(e) => set("dateOfBirth", e.target.value)} />
               </FormField>
-              <FormField id="gender" label="Gender">
+              <FormField htmlFor="gender" label="Gender">
                 <NativeSelect id="gender" value={values.gender} onChange={(v) => set("gender", v)} placeholder="Not set" options={options(GENDER_LABELS)} />
               </FormField>
               <p className="text-xs text-muted-foreground sm:col-span-2">
@@ -360,7 +395,7 @@ export default function OnboardEmployeePage() {
 
           {step === 4 ? (
             <div className="space-y-6">
-              <FormField id="templateId" label="Onboarding checklist">
+              <FormField htmlFor="templateId" label="Onboarding checklist">
                 <NativeSelect
                   id="templateId"
                   value={templateId}

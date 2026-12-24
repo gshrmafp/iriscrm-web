@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useForm, type UseFormReturn } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { toast } from "sonner";
 import { Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,35 +25,65 @@ import { useDesignations, useUpdateEmployee, useUpdateMyEmployee } from "@/featu
 import { EMPLOYMENT_TYPE_LABELS, GENDER_LABELS, LIFECYCLE_LABELS, toDateInput } from "@/features/hrms/constants";
 import { NativeSelect } from "@/features/hrms/employees/components/profile-fields";
 import { FormActions, FormField, FormLayout, FormSection } from "@/features/hrms/employees/components/form-layout";
-import { getApiErrorMessage } from "@/lib/api-client";
+import { applyServerErrors } from "@/lib/api-client";
+import { dateOfBirth, email, endNotBefore, LIMITS, mobile, personName, text } from "@/lib/validation/fields";
+import { fieldInput } from "@/lib/validation/input-props";
 import type { Employee } from "@/types/entities";
 
-type Values = {
-  phone: string;
-  personalEmail: string;
-  currentAddress: string;
-  permanentAddress: string;
-  emergencyContactName: string;
-  emergencyContactPhone: string;
-  emergencyContactRel: string;
-  dateOfBirth: string;
-  gender: string;
-  designationId: string;
-  departmentId: string;
-  reportingToId: string;
-  regionId: string;
-  employmentType: string;
-  lifecycleStatus: string;
-  joiningDate: string;
-  probationStartsOn: string;
-  probationEndsOn: string;
-  confirmedOn: string;
-  noticePeriodDays: string;
-  exitDate: string;
-  workLocation: string;
-  effectiveDate: string;
-  note: string;
+const str = z.string();
+const base = z.object({
+  phone: str,
+  personalEmail: str,
+  currentAddress: str,
+  permanentAddress: str,
+  emergencyContactName: str,
+  emergencyContactPhone: str,
+  emergencyContactRel: str,
+  dateOfBirth: str,
+  gender: str,
+  designationId: str,
+  departmentId: str,
+  reportingToId: str,
+  regionId: str,
+  employmentType: str,
+  lifecycleStatus: str,
+  joiningDate: str,
+  probationStartsOn: str,
+  probationEndsOn: str,
+  confirmedOn: str,
+  noticePeriodDays: str,
+  exitDate: str,
+  workLocation: str,
+  effectiveDate: str,
+  note: str,
+});
+type Values = z.infer<typeof base>;
+
+// Contact rules apply in both modes; HR-only fields are checked only when HR
+// edits (an employee can't fix fields they can't see).
+const contactRules = {
+  phone: mobile({ optional: true }),
+  personalEmail: email({ optional: true }),
+  currentAddress: text(LIMITS.address),
+  permanentAddress: text(LIMITS.address),
+  emergencyContactName: personName({ optional: true }),
+  emergencyContactPhone: mobile({ optional: true }),
+  emergencyContactRel: text(60),
 };
+const selfSchema = base.extend(contactRules);
+const hrSchema = base
+  .extend({
+    ...contactRules,
+    dateOfBirth: dateOfBirth({ optional: true }),
+    noticePeriodDays: str.refine(
+      (v) => v.trim() === "" || (Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 365),
+      "Enter 0–365 days",
+    ),
+    workLocation: text(200),
+    note: text(500),
+  })
+  .superRefine(endNotBefore("probationStartsOn", "probationEndsOn"))
+  .superRefine(endNotBefore("joiningDate", "exitDate"));
 
 function defaults(employee: Employee): Values {
   return {
@@ -86,8 +118,6 @@ function defaults(employee: Employee): Values {
 // sends the full set of fields it shows.
 const orNull = (value: string) => (value.trim() === "" ? null : value.trim());
 
-const PHONE = { value: /^\+?[\d\s-]{7,18}$/, message: "Enter a valid phone number" };
-const EMAIL = { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: "Enter a valid email" };
 const labelOptions = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 
 function ContactSections({ form }: { form: UseFormReturn<Values> }) {
@@ -99,37 +129,28 @@ function ContactSections({ form }: { form: UseFormReturn<Values> }) {
     <>
       <FormSection title="Contact" description="How the company reaches them outside work email.">
         <FormField label="Mobile number" htmlFor="phone" error={errors.phone?.message}>
-          <Input id="phone" inputMode="tel" placeholder="98100 00000" {...register("phone", { pattern: PHONE })} />
+          <Input id="phone" placeholder="10-digit mobile" {...fieldInput("mobile", register("phone"))} />
         </FormField>
         <FormField label="Personal email" htmlFor="personalEmail" error={errors.personalEmail?.message}>
-          <Input
-            id="personalEmail"
-            type="email"
-            placeholder="name@example.com"
-            {...register("personalEmail", { pattern: EMAIL })}
-          />
+          <Input id="personalEmail" placeholder="name@example.com" {...fieldInput("email", register("personalEmail"))} />
         </FormField>
-        <FormField label="Current address" htmlFor="currentAddress" className="sm:col-span-2">
-          <Textarea id="currentAddress" rows={2} className="min-h-16 resize-none" {...register("currentAddress")} />
+        <FormField label="Current address" htmlFor="currentAddress" className="sm:col-span-2" error={errors.currentAddress?.message}>
+          <Textarea id="currentAddress" rows={2} maxLength={LIMITS.address} className="min-h-16 resize-none" {...register("currentAddress")} />
         </FormField>
-        <FormField label="Permanent address" htmlFor="permanentAddress" className="sm:col-span-2">
-          <Textarea id="permanentAddress" rows={2} className="min-h-16 resize-none" {...register("permanentAddress")} />
+        <FormField label="Permanent address" htmlFor="permanentAddress" className="sm:col-span-2" error={errors.permanentAddress?.message}>
+          <Textarea id="permanentAddress" rows={2} maxLength={LIMITS.address} className="min-h-16 resize-none" {...register("permanentAddress")} />
         </FormField>
       </FormSection>
 
       <FormSection title="Emergency contact" description="Who to call if something happens at work.">
-        <FormField label="Name" htmlFor="emergencyContactName" className="sm:col-span-2">
-          <Input id="emergencyContactName" placeholder="Full name" {...register("emergencyContactName")} />
+        <FormField label="Name" htmlFor="emergencyContactName" className="sm:col-span-2" error={errors.emergencyContactName?.message}>
+          <Input id="emergencyContactName" placeholder="Full name" {...fieldInput("personName", register("emergencyContactName"))} />
         </FormField>
         <FormField label="Phone" htmlFor="emergencyContactPhone" error={errors.emergencyContactPhone?.message}>
-          <Input
-            id="emergencyContactPhone"
-            inputMode="tel"
-            {...register("emergencyContactPhone", { pattern: PHONE })}
-          />
+          <Input id="emergencyContactPhone" placeholder="10-digit mobile" {...fieldInput("mobile", register("emergencyContactPhone"))} />
         </FormField>
-        <FormField label="Relationship" htmlFor="emergencyContactRel">
-          <Input id="emergencyContactRel" placeholder="e.g. Spouse, Parent" {...register("emergencyContactRel")} />
+        <FormField label="Relationship" htmlFor="emergencyContactRel" error={errors.emergencyContactRel?.message}>
+          <Input id="emergencyContactRel" placeholder="e.g. Spouse, Parent" maxLength={60} {...register("emergencyContactRel")} />
         </FormField>
       </FormSection>
     </>
@@ -169,13 +190,18 @@ export function EmployeeDetailsForm({
   // Branch transfers are Super Admin only (the API enforces the same rule).
   const canTransfer = user?.role === "SUPER_ADMIN";
 
-  const form = useForm<Values>({ defaultValues: defaults(employee) });
+  const form = useForm<Values>({
+    resolver: zodResolver(mode === "hr" ? hrSchema : selfSchema),
+    defaultValues: defaults(employee),
+    mode: "onTouched",
+  });
   const {
     register,
     handleSubmit,
     reset,
     watch,
     setValue,
+    setError,
     formState: { errors, isDirty },
   } = form;
 
@@ -193,6 +219,11 @@ export function EmployeeDetailsForm({
   );
 
   const values = watch();
+  const maxDob = useMemo(() => {
+    const d = new Date();
+    d.setFullYear(d.getFullYear() - LIMITS.age.min);
+    return d.toISOString().slice(0, 10);
+  }, []);
   const set = (field: keyof Values) => (value: string) => setValue(field, value, { shouldDirty: true });
   const trackedChange =
     values.lifecycleStatus !== employee.lifecycleStatus ||
@@ -240,7 +271,7 @@ export function EmployeeDetailsForm({
       }
       onSaved?.();
     } catch (error) {
-      toast.error(getApiErrorMessage(error));
+      toast.error(applyServerErrors(error, setError, Object.keys(base.shape)));
     }
   }
 
@@ -304,8 +335,8 @@ export function EmployeeDetailsForm({
                   />
                 </FormField>
               ) : null}
-              <FormField label="Work location" htmlFor="workLocation" optional className="sm:col-span-2">
-                <Input id="workLocation" placeholder="e.g. Gurugram HQ, 4th floor" {...register("workLocation")} />
+              <FormField label="Work location" htmlFor="workLocation" optional className="sm:col-span-2" error={errors.workLocation?.message}>
+                <Input id="workLocation" placeholder="e.g. Gurugram HQ, 4th floor" maxLength={200} {...register("workLocation")} />
               </FormField>
             </FormSection>
 
@@ -343,30 +374,20 @@ export function EmployeeDetailsForm({
                   type="number"
                   min={0}
                   max={365}
-                  {...register("noticePeriodDays", {
-                    validate: (v) =>
-                      v === "" || (Number(v) >= 0 && Number(v) <= 365) || "Enter 0–365 days",
-                  })}
+                  {...register("noticePeriodDays")}
                 />
               </FormField>
               <FormField label="Probation starts" htmlFor="probationStartsOn">
                 <Input id="probationStartsOn" type="date" {...register("probationStartsOn")} />
               </FormField>
               <FormField label="Probation ends" htmlFor="probationEndsOn" error={errors.probationEndsOn?.message}>
-                <Input
-                  id="probationEndsOn"
-                  type="date"
-                  {...register("probationEndsOn", {
-                    validate: (v, all) =>
-                      !v || !all.probationStartsOn || v >= all.probationStartsOn || "Must be after probation start",
-                  })}
-                />
+                <Input id="probationEndsOn" type="date" min={values.probationStartsOn || undefined} {...register("probationEndsOn")} />
               </FormField>
               <FormField label="Confirmed on" htmlFor="confirmedOn">
                 <Input id="confirmedOn" type="date" {...register("confirmedOn")} />
               </FormField>
-              <FormField label="Exit date" htmlFor="exitDate" optional>
-                <Input id="exitDate" type="date" {...register("exitDate")} />
+              <FormField label="Exit date" htmlFor="exitDate" optional error={errors.exitDate?.message}>
+                <Input id="exitDate" type="date" min={values.joiningDate || undefined} {...register("exitDate")} />
               </FormField>
 
               {trackedChange ? (
@@ -377,16 +398,16 @@ export function EmployeeDetailsForm({
                   <FormField label="Effective from" htmlFor="effectiveDate" optional>
                     <Input id="effectiveDate" type="date" {...register("effectiveDate")} />
                   </FormField>
-                  <FormField label="Note" htmlFor="note" optional>
-                    <Input id="note" placeholder="Reason for the change" {...register("note")} />
+                  <FormField label="Note" htmlFor="note" optional error={errors.note?.message}>
+                    <Input id="note" placeholder="Reason for the change" maxLength={500} {...register("note")} />
                   </FormField>
                 </div>
               ) : null}
             </FormSection>
 
             <FormSection title="Personal" description="Used for HR records and birthday reminders.">
-              <FormField label="Date of birth" htmlFor="dateOfBirth">
-                <Input id="dateOfBirth" type="date" {...register("dateOfBirth")} />
+              <FormField label="Date of birth" htmlFor="dateOfBirth" error={errors.dateOfBirth?.message}>
+                <Input id="dateOfBirth" type="date" max={maxDob} {...register("dateOfBirth")} />
               </FormField>
               <FormField label="Gender" htmlFor="gender">
                 <NativeSelect

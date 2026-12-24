@@ -29,7 +29,10 @@ import {
 } from "@/components/ui/dialog";
 import { useCreateSalesQuery, useUpdateSalesQuery } from "@/features/sales-queries/hooks";
 import { MEETING_TYPE_OPTIONS, PRIORITY_OPTIONS } from "@/features/sales-queries/constants";
-import { getApiErrorMessage } from "@/lib/api-client";
+import { applyServerErrors } from "@/lib/api-client";
+import { amount, email, gstin, mobile, orgName, text } from "@/lib/validation/fields";
+import { fieldInput } from "@/lib/validation/input-props";
+import { LIMITS } from "@/lib/validation/patterns";
 import type { SalesQuery } from "@/types/entities";
 
 function FormSection({
@@ -53,17 +56,18 @@ function FormSection({
 }
 
 const salesQuerySchema = z.object({
-  customerName: z.string().min(1, "Customer name is required"),
-  companyName: z.string().optional(),
-  contactPhone: z.string().optional(),
-  contactEmail: z.string().email("Enter a valid email").optional().or(z.literal("")),
+  customerName: orgName(),
+  companyName: text(LIMITS.orgName.max).optional(),
+  contactPhone: mobile({ optional: true }).optional(),
+  contactEmail: email({ optional: true }).optional(),
+  gstNumber: gstin({ optional: true }).optional(),
   meetingType: z.enum(["WALK_IN", "SCHEDULED", "REFERRAL"]),
   visitDate: z.string().optional(),
-  visitLocation: z.string().optional(),
-  requirement: z.string().min(1, "Describe the requirement"),
+  visitLocation: text(300).optional(),
+  requirement: text(2000, 1),
   priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]),
-  productInterest: z.string().optional(),
-  estimatedValue: z.string().optional(),
+  productInterest: text(200).optional(),
+  estimatedValue: amount({ optional: true }).optional(),
 });
 
 type SalesQueryFormValues = z.infer<typeof salesQuerySchema>;
@@ -75,6 +79,7 @@ function toDefaultValues(query?: SalesQuery): Partial<SalesQueryFormValues> {
     companyName: query.companyName ?? undefined,
     contactPhone: query.contactPhone ?? undefined,
     contactEmail: query.contactEmail ?? undefined,
+    gstNumber: query.gstNumber ?? undefined,
     meetingType: query.meetingType,
     visitDate: query.visitDate ? query.visitDate.slice(0, 10) : undefined,
     visitLocation: query.visitLocation ?? undefined,
@@ -101,6 +106,7 @@ export function SalesQueryFormDialog({ query }: { query?: SalesQuery }) {
     handleSubmit,
     reset,
     setValue,
+    setError,
     watch,
     formState: { errors },
   } = useForm<SalesQueryFormValues>({
@@ -112,6 +118,7 @@ export function SalesQueryFormDialog({ query }: { query?: SalesQuery }) {
     const payload = {
       ...values,
       contactEmail: values.contactEmail || undefined,
+      gstNumber: values.gstNumber?.trim() ? values.gstNumber.trim() : isEdit ? "" : undefined,
       visitDate: values.visitDate ? new Date(values.visitDate).toISOString() : undefined,
       estimatedValue: values.estimatedValue ? Number(values.estimatedValue) : undefined,
     };
@@ -126,7 +133,7 @@ export function SalesQueryFormDialog({ query }: { query?: SalesQuery }) {
       }
       setOpen(false);
     } catch (error) {
-      toast.error(getApiErrorMessage(error));
+      toast.error(applyServerErrors(error, setError, Object.keys(salesQuerySchema.shape), { budget: "estimatedValue" }));
     }
   }
 
@@ -172,24 +179,56 @@ export function SalesQueryFormDialog({ query }: { query?: SalesQuery }) {
                     <Label htmlFor="customerName">
                       Customer name <span className="text-destructive">*</span>
                     </Label>
-                    <Input id="customerName" {...register("customerName")} />
+                    <Input
+                      id="customerName"
+                      maxLength={LIMITS.orgName.max}
+                      aria-invalid={!!errors.customerName || undefined}
+                      {...register("customerName")}
+                    />
                     {errors.customerName ? (
                       <p className="text-sm text-destructive">{errors.customerName.message}</p>
                     ) : null}
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="companyName">Company name</Label>
-                    <Input id="companyName" {...register("companyName")} />
+                    <Input id="companyName" maxLength={LIMITS.orgName.max} {...register("companyName")} />
+                    {errors.companyName ? (
+                      <p className="text-sm text-destructive">{errors.companyName.message}</p>
+                    ) : null}
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="contactPhone">Phone</Label>
-                    <Input id="contactPhone" {...register("contactPhone")} />
+                    <Input
+                      id="contactPhone"
+                      placeholder="10-digit mobile"
+                      aria-invalid={!!errors.contactPhone || undefined}
+                      {...fieldInput("mobile", register("contactPhone"))}
+                    />
+                    {errors.contactPhone ? (
+                      <p className="text-sm text-destructive">{errors.contactPhone.message}</p>
+                    ) : null}
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="contactEmail">Email</Label>
-                    <Input id="contactEmail" type="email" {...register("contactEmail")} />
+                    <Input
+                      id="contactEmail"
+                      aria-invalid={!!errors.contactEmail || undefined}
+                      {...fieldInput("email", register("contactEmail"))}
+                    />
                     {errors.contactEmail ? (
                       <p className="text-sm text-destructive">{errors.contactEmail.message}</p>
+                    ) : null}
+                  </div>
+                  <div className="space-y-2 sm:col-span-2">
+                    <Label htmlFor="gstNumber">GSTIN</Label>
+                    <Input
+                      id="gstNumber"
+                      placeholder="e.g. 07ABCDE1234F1Z5"
+                      aria-invalid={!!errors.gstNumber || undefined}
+                      {...fieldInput("gstin", register("gstNumber"))}
+                    />
+                    {errors.gstNumber ? (
+                      <p className="text-sm text-destructive">{errors.gstNumber.message}</p>
                     ) : null}
                   </div>
                 </div>
@@ -225,7 +264,10 @@ export function SalesQueryFormDialog({ query }: { query?: SalesQuery }) {
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="visitLocation">Location</Label>
-                    <Input id="visitLocation" {...register("visitLocation")} />
+                    <Input id="visitLocation" maxLength={300} {...register("visitLocation")} />
+                    {errors.visitLocation ? (
+                      <p className="text-sm text-destructive">{errors.visitLocation.message}</p>
+                    ) : null}
                   </div>
                 </div>
               </FormSection>
@@ -237,7 +279,13 @@ export function SalesQueryFormDialog({ query }: { query?: SalesQuery }) {
                   <Label htmlFor="requirement">
                     Requirement <span className="text-destructive">*</span>
                   </Label>
-                  <Textarea id="requirement" rows={4} {...register("requirement")} />
+                  <Textarea
+                    id="requirement"
+                    rows={4}
+                    maxLength={2000}
+                    aria-invalid={!!errors.requirement || undefined}
+                    {...register("requirement")}
+                  />
                   {errors.requirement ? (
                     <p className="text-sm text-destructive">{errors.requirement.message}</p>
                   ) : null}
@@ -245,11 +293,19 @@ export function SalesQueryFormDialog({ query }: { query?: SalesQuery }) {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
                     <Label htmlFor="productInterest">Product interested</Label>
-                    <Input id="productInterest" {...register("productInterest")} />
+                    <Input id="productInterest" maxLength={200} {...register("productInterest")} />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="estimatedValue">Budget / estimated value</Label>
-                    <Input id="estimatedValue" type="number" {...register("estimatedValue")} />
+                    <Label htmlFor="estimatedValue">Budget / estimated value (₹)</Label>
+                    <Input
+                      id="estimatedValue"
+                      placeholder="e.g. 50000"
+                      aria-invalid={!!errors.estimatedValue || undefined}
+                      {...fieldInput("amount", register("estimatedValue"))}
+                    />
+                    {errors.estimatedValue ? (
+                      <p className="text-sm text-destructive">{errors.estimatedValue.message}</p>
+                    ) : null}
                   </div>
                 </div>
                 <div className="space-y-2">

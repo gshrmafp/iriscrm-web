@@ -37,7 +37,10 @@ import {
   useLead,
 } from "@/features/leads/hooks";
 import { useReverseGeocode, useForwardGeocode } from "@/features/geo/hooks";
-import { getApiErrorMessage } from "@/lib/api-client";
+import { applyServerErrors } from "@/lib/api-client";
+import { email, mobile, orgName, personName, reason, text } from "@/lib/validation/fields";
+import { fieldInput, sanitizeInput } from "@/lib/validation/input-props";
+import { amountProblem, LIMITS, MESSAGES } from "@/lib/validation/patterns";
 import { cn } from "@/lib/utils";
 import type { Lead, Opportunity } from "@/types/entities";
 
@@ -46,8 +49,6 @@ const STEPS = [
   { label: "Contact", description: "Customer details" },
   { label: "Qualification", description: "Qualify or close" },
 ];
-
-const LOCAL_MOBILE_REGEX = /^[6-9]\d{9}$/;
 
 // Today's date as a "YYYY-MM-DD" string in the user's local timezone (NOT
 // toISOString(), which would shift to UTC and can land on the wrong day) —
@@ -63,8 +64,8 @@ function todayDateInputValue(): string {
 
 // --- Step 1 schema ---
 const step1Schema = z.object({
-  companyName: z.string().min(1, "Company name is required"),
-  remarks: z.string().min(1, "Remarks are required").max(400, "Max 400 characters"),
+  companyName: orgName(),
+  remarks: text(LIMITS.note, 1),
   gpsLatitude: z.number({ error: "Location is required" }),
   gpsLongitude: z.number({ error: "Location is required" }),
   visitLocation: z.string().min(1, "Location is required"),
@@ -73,14 +74,10 @@ type Step1Values = z.infer<typeof step1Schema>;
 
 // --- Step 2 schema ---
 const step2Schema = z.object({
-  contactName: z.string().min(1, "Customer name is required"),
-  contactPhone: z
-    .string()
-    .min(1, "Contact number is required")
-    .length(10, "Must be exactly 10 digits")
-    .refine((v) => LOCAL_MOBILE_REGEX.test(v), "Must start with 6-9"),
-  contactEmail: z.string().email("Enter a valid email").optional().or(z.literal("")),
-  discussionNote: z.string().min(1, "Discussion note is required").max(400, "Max 400 characters"),
+  contactName: personName(),
+  contactPhone: mobile(),
+  contactEmail: email({ optional: true }).optional(),
+  discussionNote: text(LIMITS.note, 1),
 });
 type Step2Values = z.infer<typeof step2Schema>;
 
@@ -220,6 +217,27 @@ export default function NewLeadPage() {
   const [quotationRef, setQuotationRef] = useState("");
   const [quotationDate, setQuotationDate] = useState("");
   const [quotationAmount, setQuotationAmount] = useState("");
+  // Step 3 is plain state; its inline messages live here, keyed by API field name.
+  const [s3Errors, setS3Errors] = useState<Record<string, string>>({});
+  const s3Error = (key: string) =>
+    s3Errors[key] ? (
+      <p id={`${key}-error`} role="alert" className="text-xs text-destructive">
+        {s3Errors[key]}
+      </p>
+    ) : null;
+  // Map a 422 from step 3 onto the inline messages; return what to toast.
+  const s3ServerErrors = (err: unknown) => {
+    const found: Record<string, string> = {};
+    const message = applyServerErrors(
+      err,
+      ((name: string, e: { message: string }) => {
+        found[name] = e.message;
+      }) as never,
+      ["remark", "followUpDate", "remarks", "dealType", "quotationRef", "quotationDate", "quotationAmount"],
+    );
+    setS3Errors(found);
+    return message;
+  };
 
   // Auto-capture GPS on mount
   function captureLocation(opts?: { silent?: boolean }) {
@@ -345,7 +363,7 @@ export default function NewLeadPage() {
       setCurrentStep(2);
       toast.success(`Lead ${lead.refNo} created`);
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      toast.error(applyServerErrors(err, step1Form.setError, ["companyName", "remarks", "visitLocation"]));
     }
   }
 
@@ -361,48 +379,60 @@ export default function NewLeadPage() {
       }
       toast.success("Contact details saved");
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      toast.error(applyServerErrors(err, step2Form.setError, ["contactName", "contactPhone", "contactEmail", "discussionNote"]));
     }
   }
 
   // Step 3 submissions
   async function onNotQualified() {
-    if (!leadId || !notQualifiedRemark.trim()) {
-      toast.error("Remark is required");
+    if (!leadId) return;
+    const check = reason().safeParse(notQualifiedRemark);
+    if (!check.success) {
+      setS3Errors({ remark: check.error.issues[0].message });
       return;
     }
+    setS3Errors({});
     try {
-      await saveStep3.mutateAsync({ path: "NOT_QUALIFIED", remark: notQualifiedRemark });
+      await saveStep3.mutateAsync({ path: "NOT_QUALIFIED", remark: notQualifiedRemark.trim() });
       toast.success("Lead cancelled");
       router.push("/leads");
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      toast.error(s3ServerErrors(err));
     }
   }
 
   async function onFuturePotential() {
-    if (!leadId || !followUpDate) {
-      toast.error("Follow-up date is required");
-      return;
-    }
+    if (!leadId) return;
+    const found: Record<string, string> = {};
+    if (!followUpDate) found.followUpDate = "Choose a follow-up date";
+    else if (followUpDate < todayDateInputValue()) found.followUpDate = MESSAGES.futureDate;
+    if (followUpRemarks.trim().length > LIMITS.longNote) found.remarks = MESSAGES.maxChars(LIMITS.longNote);
+    setS3Errors(found);
+    if (Object.keys(found).length) return;
     try {
       await saveStep3.mutateAsync({
         path: "FUTURE_POTENTIAL",
         followUpDate: new Date(followUpDate).toISOString(),
-        remarks: followUpRemarks || undefined,
+        remarks: followUpRemarks.trim() || undefined,
       });
       toast.success("Follow-up scheduled");
       router.push(`/leads/${leadId}`);
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      toast.error(s3ServerErrors(err));
     }
   }
 
   async function onRequirementIdentified() {
-    if (!leadId || !dealType || !quotationRef.trim() || !quotationDate || !quotationAmount) {
-      toast.error("All quotation fields are required");
-      return;
-    }
+    if (!leadId) return;
+    const found: Record<string, string> = {};
+    if (!dealType) found.dealType = "Choose a type";
+    if (!quotationRef.trim()) found.quotationRef = "Enter the quotation number";
+    else if (quotationRef.trim().length > 60) found.quotationRef = MESSAGES.maxChars(60);
+    if (!quotationDate) found.quotationDate = "Choose the quotation date";
+    const amountIssue = quotationAmount.trim() === "" ? MESSAGES.amount : amountProblem(Number(quotationAmount));
+    if (amountIssue) found.quotationAmount = amountIssue;
+    setS3Errors(found);
+    if (Object.keys(found).length || !dealType) return;
     try {
       const result = await saveStep3.mutateAsync({
         path: "REQUIREMENT_IDENTIFIED",
@@ -414,7 +444,7 @@ export default function NewLeadPage() {
       toast.success("Lead qualified — opportunity created");
       router.push(`/leads/${leadId}`);
     } catch (err) {
-      toast.error(getApiErrorMessage(err));
+      toast.error(s3ServerErrors(err));
     }
   }
 
@@ -528,6 +558,8 @@ export default function NewLeadPage() {
                   <Input
                     id="companyName"
                     placeholder="e.g. Acme Corp"
+                    maxLength={LIMITS.orgName.max}
+                    aria-invalid={!!step1Form.formState.errors.companyName || undefined}
                     {...step1Form.register("companyName")}
                   />
                   {step1Form.formState.errors.companyName && (
@@ -627,7 +659,7 @@ export default function NewLeadPage() {
                         </Button>
                         <div className="space-y-1.5 pt-1">
                           <Label htmlFor="visitLocation" className="text-xs text-muted-foreground">
-                            Or type the address in — we'll look up its coordinates automatically
+                            Or type the address in — we&apos;ll look up its coordinates automatically
                           </Label>
                           <Input
                             id="visitLocation"
@@ -675,7 +707,8 @@ export default function NewLeadPage() {
                   <Input
                     id="contactName"
                     placeholder="e.g. Rajesh Kumar"
-                    {...step2Form.register("contactName")}
+                    aria-invalid={!!step2Form.formState.errors.contactName || undefined}
+                    {...fieldInput("personName", step2Form.register("contactName"))}
                   />
                   {step2Form.formState.errors.contactName && (
                     <p className="text-sm text-destructive">
@@ -689,11 +722,9 @@ export default function NewLeadPage() {
                     <Label htmlFor="contactPhone">Contact Number *</Label>
                     <Input
                       id="contactPhone"
-                      type="tel"
-                      inputMode="numeric"
                       placeholder="9876543210"
-                      maxLength={10}
-                      {...step2Form.register("contactPhone")}
+                      aria-invalid={!!step2Form.formState.errors.contactPhone || undefined}
+                      {...fieldInput("mobile", step2Form.register("contactPhone"))}
                     />
                     {step2Form.formState.errors.contactPhone && (
                       <p className="text-sm text-destructive">
@@ -705,9 +736,9 @@ export default function NewLeadPage() {
                     <Label htmlFor="contactEmail">Email</Label>
                     <Input
                       id="contactEmail"
-                      type="email"
                       placeholder="john@example.com"
-                      {...step2Form.register("contactEmail")}
+                      aria-invalid={!!step2Form.formState.errors.contactEmail || undefined}
+                      {...fieldInput("email", step2Form.register("contactEmail"))}
                     />
                     {step2Form.formState.errors.contactEmail && (
                       <p className="text-sm text-destructive">
@@ -797,9 +828,17 @@ export default function NewLeadPage() {
                       id="notQualifiedRemark"
                       placeholder="Why is this lead not qualified?"
                       rows={3}
+                      maxLength={LIMITS.reason.max}
+                      aria-invalid={!!s3Errors.remark || undefined}
                       value={notQualifiedRemark}
                       onChange={(e) => setNotQualifiedRemark(e.target.value)}
                     />
+                    <div className="flex items-start justify-between gap-2">
+                      {s3Error("remark") ?? <span />}
+                      <p className="text-xs text-muted-foreground">
+                        {notQualifiedRemark.length}/{LIMITS.reason.max}
+                      </p>
+                    </div>
                   </div>
                   <Button
                     variant="destructive"
@@ -859,9 +898,11 @@ export default function NewLeadPage() {
                       id="followUpDate"
                       type="date"
                       min={todayDateInputValue()}
+                      aria-invalid={!!s3Errors.followUpDate || undefined}
                       value={followUpDate}
                       onChange={(e) => setFollowUpDate(e.target.value)}
                     />
+                    {s3Error("followUpDate")}
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="followUpRemarks">Remarks</Label>
@@ -869,9 +910,12 @@ export default function NewLeadPage() {
                       id="followUpRemarks"
                       placeholder="Any notes for the follow-up..."
                       rows={3}
+                      maxLength={LIMITS.longNote}
+                      aria-invalid={!!s3Errors.remarks || undefined}
                       value={followUpRemarks}
                       onChange={(e) => setFollowUpRemarks(e.target.value)}
                     />
+                    {s3Error("remarks")}
                   </div>
                   <Button className="w-full" onClick={onFuturePotential} disabled={saveStep3.isPending}>
                     {saveStep3.isPending ? "Saving…" : "Save Follow-up"}
@@ -911,6 +955,7 @@ export default function NewLeadPage() {
                         ),
                       )}
                     </div>
+                    {s3Error("dealType")}
                   </div>
 
                   {dealType && (
@@ -920,9 +965,12 @@ export default function NewLeadPage() {
                         <Input
                           id="quotationRef"
                           placeholder="e.g. QT-2026-001"
+                          maxLength={60}
+                          aria-invalid={!!s3Errors.quotationRef || undefined}
                           value={quotationRef}
                           onChange={(e) => setQuotationRef(e.target.value)}
                         />
+                        {s3Error("quotationRef")}
                       </div>
                       <div className="grid gap-4 md:grid-cols-2">
                         <div className="space-y-2">
@@ -931,21 +979,24 @@ export default function NewLeadPage() {
                             id="quotationDate"
                             type="date"
                             min={todayDateInputValue()}
+                            aria-invalid={!!s3Errors.quotationDate || undefined}
                             value={quotationDate}
                             onChange={(e) => setQuotationDate(e.target.value)}
                           />
+                          {s3Error("quotationDate")}
                         </div>
                         <div className="space-y-2">
                           <Label htmlFor="quotationAmount">Amount (₹) *</Label>
                           <Input
                             id="quotationAmount"
-                            type="number"
-                            min="0"
-                            step="0.01"
+                            inputMode="decimal"
+                            maxLength={16}
                             placeholder="e.g. 50000"
+                            aria-invalid={!!s3Errors.quotationAmount || undefined}
                             value={quotationAmount}
-                            onChange={(e) => setQuotationAmount(e.target.value)}
+                            onChange={(e) => setQuotationAmount(sanitizeInput("amount", e.target.value))}
                           />
+                          {s3Error("quotationAmount")}
                         </div>
                       </div>
                       <Button

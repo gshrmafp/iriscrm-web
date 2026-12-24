@@ -92,6 +92,7 @@ function CommentComposer({ entityType, entityId }: { entityType: CommentEntityTy
           ref={textareaRef}
           rows={3}
           placeholder="Add a comment… use @ to mention a teammate"
+          maxLength={2000}
           value={body}
           onChange={onChange}
         />
@@ -183,7 +184,7 @@ function CommentItem({
         </div>
         {editing ? (
           <div className="space-y-2">
-            <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={2} />
+            <Textarea value={draft} maxLength={2000} onChange={(e) => setDraft(e.target.value)} rows={2} />
             <div className="flex gap-2">
               <Button size="sm" onClick={onSave} disabled={updateComment.isPending}>
                 Save

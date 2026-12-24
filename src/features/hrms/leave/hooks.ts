@@ -15,6 +15,7 @@ export const leaveKeys = {
   calendar: (p: api.CalendarParams) => [...root, "calendar", p] as const,
   requests: (f: api.RequestFilter) => [...root, "requests", f] as const,
   report: (p: api.BalanceReportParams) => [...root, "report", p] as const,
+  opening: (p: api.BalanceReportParams) => [...root, "opening", p] as const,
   compOff: [...root, "comp-off"] as const,
   holidays: (year: number, regionId?: string) => [...root, "holidays", year, regionId ?? ""] as const,
   upcoming: [...root, "holidays", "upcoming"] as const,
@@ -47,6 +48,8 @@ export const useLeaveRequests = (f: api.RequestFilter, enabled = true) =>
   useQuery({ queryKey: leaveKeys.requests(f), queryFn: () => api.listRequests(f), enabled, placeholderData: keepPreviousData });
 export const useBalanceReport = (params: api.BalanceReportParams) =>
   useQuery({ queryKey: leaveKeys.report(params), queryFn: () => api.getBalanceReport(params), placeholderData: keepPreviousData });
+export const useOpeningBalances = (params: api.BalanceReportParams) =>
+  useQuery({ queryKey: leaveKeys.opening(params), queryFn: () => api.getOpeningBalances(params), placeholderData: keepPreviousData });
 export const useCompOff = () => useQuery({ queryKey: leaveKeys.compOff, queryFn: api.getCompOff });
 export const useHolidays = (year: number, regionId?: string) =>
   useQuery({ queryKey: leaveKeys.holidays(year, regionId), queryFn: () => api.listHolidays(year, regionId) });
@@ -79,6 +82,10 @@ export function useCancelCompOff() {
 export function useSaveLeaveType() {
   const invalidate = useInvalidateLeave();
   return useMutation({ mutationFn: ({ id, payload }: { id?: string; payload: Partial<api.LeaveTypePayload> }) => api.saveLeaveType(id, payload), onSuccess: invalidate });
+}
+export function useDeleteLeaveType() {
+  const invalidate = useInvalidateLeave();
+  return useMutation({ mutationFn: api.deleteLeaveType, onSuccess: invalidate });
 }
 export function useAdjustBalance() {
   const invalidate = useInvalidateLeave();

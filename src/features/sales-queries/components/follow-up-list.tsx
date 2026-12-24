@@ -61,11 +61,11 @@ function CompleteDialog({
         </DialogHeader>
         <div className="space-y-2">
           <Label>Customer response (optional)</Label>
-          <Textarea value={customerResponse} onChange={(e) => setCustomerResponse(e.target.value)} rows={2} />
+          <Textarea value={customerResponse} maxLength={1000} onChange={(e) => setCustomerResponse(e.target.value)} rows={2} />
         </div>
         <div className="space-y-2">
           <Label>Outcome (optional)</Label>
-          <Textarea value={outcome} onChange={(e) => setOutcome(e.target.value)} rows={2} />
+          <Textarea value={outcome} maxLength={1000} onChange={(e) => setOutcome(e.target.value)} rows={2} />
         </div>
         <DialogFooter>
           <Button onClick={onConfirm} disabled={completeFollowUp.isPending}>
@@ -118,7 +118,7 @@ function RescheduleDialog({
         </div>
         <div className="space-y-2">
           <Label>Note (optional)</Label>
-          <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} />
+          <Textarea value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} rows={2} />
         </div>
         <DialogFooter>
           <Button onClick={onConfirm} disabled={rescheduleFollowUp.isPending || !scheduledAt}>

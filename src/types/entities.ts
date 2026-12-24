@@ -947,6 +947,8 @@ export interface LeaveType {
   active: boolean;
   sortOrder: number;
   tracksBalance: boolean;
+  /** Only on the admin list (includeInactive): how much history the type has. */
+  usage?: { requests: number; ledgerEntries: number };
 }
 
 export interface LeaveBalance {

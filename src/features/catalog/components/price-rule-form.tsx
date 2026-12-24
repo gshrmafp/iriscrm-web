@@ -2,6 +2,8 @@
 
 import { useMemo } from "react";
 import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,7 +19,9 @@ import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAllCatalogItems, useCreatePriceRule } from "@/features/catalog/hooks";
 import { useRegions } from "@/features/identity/hooks";
-import { getApiErrorMessage } from "@/lib/api-client";
+import { applyServerErrors } from "@/lib/api-client";
+import { endNotBefore } from "@/lib/validation/fields";
+import { LIMITS, MESSAGES } from "@/lib/validation/patterns";
 import type { PriceRuleType } from "@/types/entities";
 
 const RULE_TYPES: PriceRuleType[] = [
@@ -27,24 +31,45 @@ const RULE_TYPES: PriceRuleType[] = [
   "CUSTOMER_TIER",
 ];
 
-interface FormValues {
-  catalogItemId: string;
-  regionId: string;
-  ruleType: PriceRuleType;
-  value: number;
-  effectiveFrom: string;
-  effectiveTo: string;
-}
+const schema = z
+  .object({
+    catalogItemId: z.string().min(1, "Choose a catalog item"),
+    regionId: z.string(),
+    ruleType: z.enum(RULE_TYPES as [PriceRuleType, ...PriceRuleType[]]),
+    value: z.string().trim().min(1, "Enter a value"),
+    effectiveFrom: z.string().min(1, "Choose a start date"),
+    effectiveTo: z.string(),
+  })
+  .superRefine((v, ctx) => {
+    const n = Number(v.value);
+    if (v.value.trim() === "") return;
+    if (!Number.isFinite(n) || n < 0) ctx.addIssue({ code: "custom", path: ["value"], message: "Enter 0 or more" });
+    else if (v.ruleType === "PROMOTIONAL" && n > 100) ctx.addIssue({ code: "custom", path: ["value"], message: MESSAGES.percent });
+    else if (n > LIMITS.amountMax) ctx.addIssue({ code: "custom", path: ["value"], message: MESSAGES.amountMax });
+  })
+  .superRefine(endNotBefore("effectiveFrom", "effectiveTo"));
+type FormValues = z.infer<typeof schema>;
+const FIELDS = ["catalogItemId", "regionId", "ruleType", "value", "effectiveFrom", "effectiveTo"];
 
 export function PriceRuleForm() {
   const { data: catalogItems } = useAllCatalogItems();
   const { data: regions } = useRegions();
   const createPriceRule = useCreatePriceRule();
 
-  const { register, handleSubmit, watch, setValue, reset } =
-    useForm<FormValues>({
-      defaultValues: { ruleType: "PROMOTIONAL" },
-    });
+  const {
+    register,
+    handleSubmit,
+    watch,
+    setValue,
+    reset,
+    setError,
+    formState: { errors },
+  } = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: { catalogItemId: "", regionId: "", ruleType: "PROMOTIONAL", value: "", effectiveFrom: "", effectiveTo: "" },
+  });
+  const err = (name: keyof FormValues) =>
+    errors[name] ? <p className="text-xs text-destructive">{errors[name]?.message}</p> : null;
 
   const catalogItemOptions: ComboboxOption[] = useMemo(
     () =>
@@ -81,7 +106,7 @@ export function PriceRuleForm() {
       toast.success("Price rule created");
       reset();
     } catch (error) {
-      toast.error(getApiErrorMessage(error));
+      toast.error(applyServerErrors(error, setError, FIELDS));
     }
   }
 
@@ -97,10 +122,11 @@ export function PriceRuleForm() {
             <Combobox
               items={catalogItemOptions}
               value={watch("catalogItemId") || null}
-              onValueChange={(value) => setValue("catalogItemId", value ?? "")}
+              onValueChange={(value) => setValue("catalogItemId", value ?? "", { shouldValidate: true })}
               placeholder="Search catalog item…"
               emptyMessage="No catalog items found."
             />
+            {err("catalogItemId")}
           </div>
           <div className="space-y-2">
             <Label>Region (optional)</Label>
@@ -136,15 +162,32 @@ export function PriceRuleForm() {
             <Label htmlFor="value">
               Value (absolute for REGION_OVERRIDE, % for PROMOTIONAL)
             </Label>
-            <Input id="value" type="number" step="0.01" {...register("value")} />
+            <Input
+              id="value"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step="0.01"
+              aria-invalid={!!errors.value || undefined}
+              {...register("value")}
+            />
+            {err("value")}
           </div>
           <div className="space-y-2">
             <Label htmlFor="effectiveFrom">Effective from</Label>
-            <Input id="effectiveFrom" type="date" {...register("effectiveFrom")} />
+            <Input id="effectiveFrom" type="date" aria-invalid={!!errors.effectiveFrom || undefined} {...register("effectiveFrom")} />
+            {err("effectiveFrom")}
           </div>
           <div className="space-y-2">
             <Label htmlFor="effectiveTo">Effective to (optional)</Label>
-            <Input id="effectiveTo" type="date" {...register("effectiveTo")} />
+            <Input
+              id="effectiveTo"
+              type="date"
+              min={watch("effectiveFrom") || undefined}
+              aria-invalid={!!errors.effectiveTo || undefined}
+              {...register("effectiveTo")}
+            />
+            {err("effectiveTo")}
           </div>
           <div className="sm:col-span-2">
             <Button type="submit" disabled={createPriceRule.isPending}>

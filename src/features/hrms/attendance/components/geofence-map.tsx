@@ -47,9 +47,8 @@ function FitAll({ fences }: { fences: MapFence[] }) {
   return null;
 }
 
-const tiles = (
-  <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-);
+// No attribution control: the credit was removed at the product owner's request.
+const tiles = <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />;
 
 // Editor: one draggable pin with its radius; other offices shown faintly.
 export function GeofenceEditorMap({
@@ -77,7 +76,7 @@ export function GeofenceEditorMap({
     [onMove],
   );
   return (
-    <MapContainer center={[latitude, longitude]} zoom={16} style={{ height, width: "100%" }} className="z-0 rounded-xl" scrollWheelZoom>
+    <MapContainer attributionControl={false} center={[latitude, longitude]} zoom={16} style={{ height, width: "100%" }} className="z-0 rounded-xl" scrollWheelZoom>
       {tiles}
       <FollowCenter lat={latitude} lng={longitude} />
       <ClickToMove onMove={onMove} />
@@ -96,7 +95,7 @@ export function GeofenceEditorMap({
 export function GeofenceOverviewMap({ fences, height = 260 }: { fences: MapFence[]; height?: number }) {
   const center: [number, number] = fences.length ? [fences[0].latitude, fences[0].longitude] : [28.4595, 77.0266];
   return (
-    <MapContainer center={center} zoom={12} style={{ height, width: "100%" }} className="z-0 rounded-xl" scrollWheelZoom={false}>
+    <MapContainer attributionControl={false} center={center} zoom={12} style={{ height, width: "100%" }} className="z-0 rounded-xl" scrollWheelZoom={false}>
       {tiles}
       <FitAll fences={fences} />
       {fences.map((f) => (
@@ -168,7 +167,7 @@ export function PresenceMap({
   const center: [number, number] = me ? [me.latitude, me.longitude] : fences.length ? [fences[0].latitude, fences[0].longitude] : [28.4595, 77.0266];
   const nearest = fences.find((f) => f.id === nearestFenceId);
   return (
-    <MapContainer center={center} zoom={16} style={{ height, width: "100%" }} className="z-0 rounded-xl" scrollWheelZoom={false}>
+    <MapContainer attributionControl={false} center={center} zoom={16} style={{ height, width: "100%" }} className="z-0 rounded-xl" scrollWheelZoom={false}>
       {tiles}
       <FramePresence fences={fences} me={me} recenterSignal={recenterSignal} />
       {fences.map((f) => {

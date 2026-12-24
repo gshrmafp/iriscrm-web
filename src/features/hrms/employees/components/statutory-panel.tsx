@@ -2,27 +2,34 @@
 
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { toast } from "sonner";
 import { Lock, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FormField } from "@/components/ui/form-field";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Sheet, SheetClose, SheetContent, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useEmployeeStatutory, useUpsertEmployeeStatutory } from "@/features/hrms/employees/hooks";
 import { Field, FieldGrid } from "@/features/hrms/employees/components/profile-fields";
-import { getApiErrorMessage } from "@/lib/api-client";
+import { applyServerErrors } from "@/lib/api-client";
+import { aadhaar, bankAccount, esic, ifsc, pan, pf, text, uan } from "@/lib/validation/fields";
+import { fieldInput } from "@/lib/validation/input-props";
+import type { FieldKind } from "@/lib/validation/patterns";
 
-type Values = {
-  bankName: string;
-  bankAccount: string;
-  ifsc: string;
-  pan: string;
-  aadhaar: string;
-  uan: string;
-  pfNumber: string;
-  esiNumber: string;
-};
+// Every field is optional: blank means "keep the current value".
+const schema = z.object({
+  bankName: text(120),
+  bankAccount: bankAccount({ optional: true }),
+  ifsc: ifsc({ optional: true }),
+  pan: pan({ optional: true }),
+  aadhaar: aadhaar({ optional: true }),
+  uan: uan({ optional: true }),
+  pfNumber: pf({ optional: true }),
+  esiNumber: esic({ optional: true }),
+});
+type Values = z.infer<typeof schema>;
 
 const EMPTY: Values = { bankName: "", bankAccount: "", ifsc: "", pan: "", aadhaar: "", uan: "", pfNumber: "", esiNumber: "" };
 
@@ -31,7 +38,13 @@ const EMPTY: Values = { bankName: "", bankAccount: "", ifsc: "", pan: "", aadhaa
 function StatutoryEditSheet({ employeeId }: { employeeId: string }) {
   const [open, setOpen] = useState(false);
   const upsert = useUpsertEmployeeStatutory(employeeId);
-  const { register, handleSubmit, reset } = useForm<Values>({ defaultValues: EMPTY });
+  const {
+    register,
+    handleSubmit,
+    reset,
+    setError,
+    formState: { errors },
+  } = useForm<Values>({ resolver: zodResolver(schema), defaultValues: EMPTY, mode: "onTouched" });
 
   useEffect(() => {
     if (open) reset(EMPTY);
@@ -48,15 +61,19 @@ function StatutoryEditSheet({ employeeId }: { employeeId: string }) {
       toast.success("Bank & statutory details saved");
       setOpen(false);
     } catch (error) {
-      toast.error(getApiErrorMessage(error));
+      toast.error(applyServerErrors(error, setError, Object.keys(EMPTY)));
     }
   }
 
-  const field = (name: keyof Values, label: string, placeholder?: string) => (
-    <div className="space-y-2">
-      <Label htmlFor={name}>{label}</Label>
-      <Input id={name} placeholder={placeholder} autoComplete="off" {...register(name)} />
-    </div>
+  const field = (name: keyof Values, label: string, placeholder?: string, kind?: FieldKind) => (
+    <FormField label={label} htmlFor={name} error={errors[name]?.message}>
+      <Input
+        id={name}
+        placeholder={placeholder}
+        autoComplete="off"
+        {...(kind ? fieldInput(kind, register(name)) : register(name))}
+      />
+    </FormField>
   );
 
   return (
@@ -74,13 +91,13 @@ function StatutoryEditSheet({ employeeId }: { employeeId: string }) {
           </p>
           <div className="grid gap-4 sm:grid-cols-2">
             {field("bankName", "Bank name")}
-            {field("ifsc", "IFSC", "HDFC0001234")}
-            {field("bankAccount", "Account number")}
-            {field("pan", "PAN", "ABCDE1234F")}
-            {field("aadhaar", "Aadhaar", "12 digits")}
-            {field("uan", "UAN", "12 digits")}
-            {field("pfNumber", "PF number")}
-            {field("esiNumber", "ESI number")}
+            {field("ifsc", "IFSC", "HDFC0001234", "ifsc")}
+            {field("bankAccount", "Account number", "9–18 digits", "bankAccount")}
+            {field("pan", "PAN", "ABCDE1234F", "pan")}
+            {field("aadhaar", "Aadhaar", "12 digits", "aadhaar")}
+            {field("uan", "UAN", "12 digits", "uan")}
+            {field("pfNumber", "PF number", "MH/BAN/0012345/000/0012345", "pf")}
+            {field("esiNumber", "ESI number", "17 digits", "esic")}
           </div>
           <SheetFooter className="px-0">
             <Button type="submit" disabled={upsert.isPending}>

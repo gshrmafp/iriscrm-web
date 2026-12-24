@@ -111,7 +111,7 @@ export function StatusChangeDialog({
           <Label>
             Remark{remarkRequired ? " (required)" : " (optional)"}
           </Label>
-          <Textarea value={remark} onChange={(e) => setRemark(e.target.value)} rows={2} />
+          <Textarea value={remark} maxLength={500} onChange={(e) => setRemark(e.target.value)} rows={2} />
         </div>
         <DialogFooter>
           <Button onClick={onConfirm} disabled={transitionStatus.isPending || !toStatus}>

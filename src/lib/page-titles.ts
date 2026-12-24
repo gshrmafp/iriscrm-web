@@ -27,6 +27,7 @@ const ROUTE_TITLES: { prefix: string; label: string }[] = [
   { prefix: "/hr/leave/calendar", label: "Team Leave Calendar" },
   { prefix: "/hr/leave/holidays", label: "Holidays" },
   { prefix: "/hr/leave/reports", label: "Leave Reports" },
+  { prefix: "/hr/leave/settings/opening-balances", label: "Opening Balances" },
   { prefix: "/hr/leave/settings", label: "Leave Settings" },
   { prefix: "/hr/leave", label: "My Leave" },
   { prefix: "/hr/employees/new", label: "Onboard Employee" },

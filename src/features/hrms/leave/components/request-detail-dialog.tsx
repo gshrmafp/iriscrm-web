@@ -83,7 +83,8 @@ export function RequestDetailDialog({ request, onClose, asHr = false }: { reques
           {confirming ? (
             <div className="space-y-2 rounded-lg border border-danger/30 bg-danger/5 p-3">
               <Label htmlFor="cancelReason">{asHr ? "Why is HR revoking this leave?" : "Reason for cancelling (optional)"}</Label>
-              <Textarea id="cancelReason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+              <Textarea id="cancelReason" rows={2} value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
+              <p className="text-right text-xs tabular-nums text-muted-foreground">{reason.length}/500</p>
             </div>
           ) : null}
         </div>

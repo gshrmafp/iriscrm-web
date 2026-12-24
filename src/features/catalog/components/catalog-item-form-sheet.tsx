@@ -22,16 +22,17 @@ import {
   useCreateCatalogItem,
   useUpdateCatalogItem,
 } from "@/features/catalog/hooks";
-import { getApiErrorMessage } from "@/lib/api-client";
+import { applyServerErrors } from "@/lib/api-client";
+import { amountNumber, text } from "@/lib/validation/fields";
 import type { CatalogItem } from "@/types/entities";
 
 const schema = z.object({
-  code: z.string().min(1, "Code is required"),
-  name: z.string().min(1, "Name is required"),
-  category: z.string().min(1, "Category is required"),
-  unit: z.string().min(1, "Unit is required"),
-  basePrice: z.number().nonnegative(),
-  taxClass: z.string().min(1, "Tax class is required"),
+  code: text(40, 1),
+  name: text(120, 2),
+  category: text(60, 1),
+  unit: text(20, 1),
+  basePrice: amountNumber(),
+  taxClass: text(20, 1),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -46,6 +47,7 @@ export function CatalogItemFormSheet({ item }: { item?: CatalogItem }) {
     register,
     handleSubmit,
     reset,
+    setError,
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -77,7 +79,7 @@ export function CatalogItemFormSheet({ item }: { item?: CatalogItem }) {
       }
       setOpen(false);
     } catch (error) {
-      toast.error(getApiErrorMessage(error));
+      toast.error(applyServerErrors(error, setError, Object.keys(schema.shape)));
     }
   }
 
@@ -110,38 +112,45 @@ export function CatalogItemFormSheet({ item }: { item?: CatalogItem }) {
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4 px-4">
           <div className="space-y-2">
             <Label htmlFor="code">Code</Label>
-            <Input id="code" disabled={isEditing} {...register("code")} />
+            <Input id="code" disabled={isEditing} maxLength={40} aria-invalid={!!errors.code || undefined} {...register("code")} />
             {errors.code ? (
               <p className="text-sm text-destructive">{errors.code.message}</p>
             ) : null}
           </div>
           <div className="space-y-2">
             <Label htmlFor="name">Name</Label>
-            <Input id="name" {...register("name")} />
+            <Input id="name" maxLength={120} aria-invalid={!!errors.name || undefined} {...register("name")} />
             {errors.name ? (
               <p className="text-sm text-destructive">{errors.name.message}</p>
             ) : null}
           </div>
           <div className="space-y-2">
             <Label htmlFor="category">Category</Label>
-            <Input id="category" {...register("category")} />
+            <Input id="category" maxLength={60} aria-invalid={!!errors.category || undefined} {...register("category")} />
+            {errors.category ? <p className="text-sm text-destructive">{errors.category.message}</p> : null}
           </div>
           <div className="space-y-2">
             <Label htmlFor="unit">Unit</Label>
-            <Input id="unit" placeholder="pcs" {...register("unit")} />
+            <Input id="unit" placeholder="pcs" maxLength={20} aria-invalid={!!errors.unit || undefined} {...register("unit")} />
+            {errors.unit ? <p className="text-sm text-destructive">{errors.unit.message}</p> : null}
           </div>
           <div className="space-y-2">
             <Label htmlFor="basePrice">Base price (₹)</Label>
             <Input
               id="basePrice"
               type="number"
+              inputMode="decimal"
+              min={0}
               step="0.01"
+              aria-invalid={!!errors.basePrice || undefined}
               {...register("basePrice", { valueAsNumber: true })}
             />
+            {errors.basePrice ? <p className="text-sm text-destructive">{errors.basePrice.message}</p> : null}
           </div>
           <div className="space-y-2">
             <Label htmlFor="taxClass">Tax class</Label>
-            <Input id="taxClass" placeholder="GST18" {...register("taxClass")} />
+            <Input id="taxClass" placeholder="GST18" maxLength={20} aria-invalid={!!errors.taxClass || undefined} {...register("taxClass")} />
+            {errors.taxClass ? <p className="text-sm text-destructive">{errors.taxClass.message}</p> : null}
           </div>
           <SheetFooter className="px-0">
             <Button type="submit" disabled={isPending}>

@@ -134,11 +134,14 @@ export default function SalesQueryReportsPage() {
           </div>
           <div className="space-y-2">
             <Label>From date</Label>
-            <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+            <Input type="date" value={fromDate} max={toDate || undefined} onChange={(e) => setFromDate(e.target.value)} />
           </div>
           <div className="space-y-2">
             <Label>To date</Label>
-            <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+            <Input type="date" value={toDate} min={fromDate || undefined} onChange={(e) => setToDate(e.target.value)} />
+            {fromDate && toDate && toDate < fromDate ? (
+              <p className="text-xs text-destructive">End date can&apos;t be before start date</p>
+            ) : null}
           </div>
           <div className="space-y-2">
             <Label>Department</Label>

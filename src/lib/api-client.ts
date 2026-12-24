@@ -136,3 +136,54 @@ export function getApiErrorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
   return "Something went wrong. Please try again.";
 }
+
+/** Labels for API field names when an error can't be shown under its field. */
+function prettyField(path: string): string {
+  const last = path.split(".").filter((p) => !/^\d+$/.test(p)).pop() ?? path;
+  return last.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase());
+}
+
+/**
+ * Put a 422's `fieldErrors` under the matching form fields and return the
+ * message to toast. `fields` lists the form's field names (dotted paths like
+ * "contacts.0.phone" work); `rename` maps API names to form names when they
+ * differ. Errors for fields the form doesn't show stay in the toast text.
+ *
+ *   catch (e) { toast.error(applyServerErrors(e, form.setError, ["phone", "email"])); }
+ */
+export function applyServerErrors(
+  error: unknown,
+  setError: (name: never, error: { type: string; message: string }, opts?: { shouldFocus: boolean }) => void,
+  fields: readonly string[],
+  rename: Record<string, string> = {},
+): string {
+  if (!axios.isAxiosError(error)) return getApiErrorMessage(error);
+  const body = error.response?.data as { success: false; error: ApiErrorBody } | undefined;
+  const fieldErrors = body?.error?.details?.fieldErrors;
+  if (body?.error?.code !== "VALIDATION_ERROR" || !fieldErrors) return getApiErrorMessage(error);
+
+  const known = new Set(fields);
+  const apiNames = Object.keys(fieldErrors);
+  const leftover: string[] = [];
+  let placed = 0;
+  for (const apiName of apiNames) {
+    const msgs = fieldErrors[apiName];
+    if (!msgs?.length) continue;
+    // "contacts" also carries the messages of "contacts.0.phone"; use the precise one.
+    if (apiNames.some((k) => k.startsWith(`${apiName}.`))) continue;
+    const name = rename[apiName] ?? apiName;
+    if (known.has(name)) {
+      (setError as (n: string, e: { type: string; message: string }, o?: { shouldFocus: boolean }) => void)(
+        name,
+        { type: "server", message: msgs[0] },
+        { shouldFocus: placed === 0 },
+      );
+      placed++;
+    } else {
+      leftover.push(`${prettyField(apiName)}: ${msgs[0]}`);
+    }
+  }
+  if (leftover.length) return leftover.join("; ");
+  if (placed) return "Please fix the highlighted fields";
+  return body.error.details?.formErrors?.[0] ?? body.error.message;
+}

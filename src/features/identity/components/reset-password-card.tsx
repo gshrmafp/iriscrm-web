@@ -9,16 +9,20 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useResetUserPassword } from "@/features/identity/hooks";
 import { getApiErrorMessage } from "@/lib/api-client";
+import { LIMITS, MESSAGES, passwordProblem } from "@/lib/validation/patterns";
 
-const MIN_LENGTH = 8;
 // No look-alike characters (0/O, 1/l/I) so a generated password can be read
 // out or typed by hand without mistakes.
 const CHARSET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789@#$%&*";
 
 function generatePassword(length = 12) {
-  const values = new Uint32Array(length);
-  crypto.getRandomValues(values);
-  return Array.from(values, (v) => CHARSET[v % CHARSET.length]).join("");
+  // Retry until it meets the password rule (letter + digit).
+  for (;;) {
+    const values = new Uint32Array(length);
+    crypto.getRandomValues(values);
+    const pw = Array.from(values, (v) => CHARSET[v % CHARSET.length]).join("");
+    if (!passwordProblem(pw)) return pw;
+  }
 }
 
 // Passwords are stored hashed, so the current one can't be shown — this sets
@@ -29,7 +33,7 @@ export function ResetPasswordCard({ userId, userName }: { userId: string; userNa
   const [visible, setVisible] = useState(false);
   const resetPassword = useResetUserPassword(userId);
 
-  const tooShort = password.length > 0 && password.length < MIN_LENGTH;
+  const problem = password.length > 0 ? passwordProblem(password) : null;
 
   function onGenerate() {
     setPassword(generatePassword());
@@ -47,7 +51,7 @@ export function ResetPasswordCard({ userId, userName }: { userId: string; userNa
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (password.length < MIN_LENGTH) return;
+    if (passwordProblem(password)) return;
     try {
       await resetPassword.mutateAsync(password);
       toast.success(`Password updated for ${userName}`);
@@ -80,7 +84,9 @@ export function ResetPasswordCard({ userId, userName }: { userId: string; userNa
                   autoComplete="new-password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
-                  placeholder={`At least ${MIN_LENGTH} characters`}
+                  placeholder="New password"
+                  maxLength={LIMITS.password.max}
+                  aria-invalid={!!problem || undefined}
                   className="pr-9"
                 />
                 <button
@@ -100,11 +106,13 @@ export function ResetPasswordCard({ userId, userName }: { userId: string; userNa
                 <Copy className="size-3.5" />
               </Button>
             </div>
-            {tooShort ? (
-              <p className="text-sm text-destructive">Password must be at least {MIN_LENGTH} characters</p>
-            ) : null}
+            {problem ? (
+              <p className="text-xs text-destructive">{problem}</p>
+            ) : (
+              <p className="text-xs text-muted-foreground">{MESSAGES.password}</p>
+            )}
           </div>
-          <Button type="submit" disabled={resetPassword.isPending || password.length < MIN_LENGTH}>
+          <Button type="submit" disabled={resetPassword.isPending || !password || !!problem}>
             {resetPassword.isPending ? "Updating…" : "Update password"}
           </Button>
         </form>

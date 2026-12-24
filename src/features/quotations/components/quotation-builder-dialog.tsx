@@ -2,6 +2,8 @@
 
 import { useMemo, useState, type ChangeEvent } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { toast } from "sonner";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -21,13 +23,31 @@ import {
   useReviseQuotation,
 } from "@/features/quotations/hooks";
 import { useAllCatalogItems } from "@/features/catalog/hooks";
-import { getApiErrorMessage } from "@/lib/api-client";
+import { applyServerErrors } from "@/lib/api-client";
+import { amountNumber, text } from "@/lib/validation/fields";
+import { MESSAGES } from "@/lib/validation/patterns";
 import type { QuotationLineInput } from "@/features/quotations/api";
 
-interface FormValues {
-  validTill: string;
-  lines: QuotationLineInput[];
-}
+const lineSchema = z
+  .object({
+    catalogItemId: z.string().optional(),
+    description: text(300, 1),
+    qty: z.number({ error: "Enter a quantity" }).int("Whole numbers only").min(1, "At least 1").max(99_999_999, "Too large"),
+    unitPrice: amountNumber({ allowZero: true }),
+    discount: amountNumber({ allowZero: true }),
+    taxRatePct: z.number({ error: MESSAGES.percent }).min(0, MESSAGES.percent).max(100, MESSAGES.percent),
+  })
+  .superRefine((line, ctx) => {
+    if (line.discount > line.qty * line.unitPrice) {
+      ctx.addIssue({ code: "custom", path: ["discount"], message: "Discount can't exceed the line amount" });
+    }
+  });
+const schema = z.object({
+  validTill: z.string().refine((v) => !v || new Date(v) >= new Date(new Date().toDateString()), MESSAGES.futureDate),
+  lines: z.array(lineSchema).min(1, "Add at least one line"),
+});
+type FormValues = { validTill: string; lines: QuotationLineInput[] };
+type LineField = "description" | "qty" | "unitPrice" | "discount" | "taxRatePct";
 
 function computeTotals(lines: QuotationLineInput[]) {
   return lines.reduce(
@@ -65,10 +85,22 @@ export function QuotationBuilderDialog({
   const reviseQuotation = useReviseQuotation(opportunityId);
   const { data: catalogItems } = useAllCatalogItems();
 
-  const { register, control, handleSubmit, watch, setValue } =
-    useForm<FormValues>({
-      defaultValues: { validTill: "", lines: [EMPTY_LINE] },
-    });
+  const {
+    register,
+    control,
+    handleSubmit,
+    watch,
+    setValue,
+    setError,
+    formState: { errors },
+  } = useForm<FormValues>({
+    resolver: zodResolver(schema) as never,
+    defaultValues: { validTill: "", lines: [EMPTY_LINE] },
+  });
+  const lineError = (index: number, key: LineField) => {
+    const message = errors.lines?.[index]?.[key]?.message;
+    return message ? <p className="mt-0.5 text-[11px] leading-4 text-destructive">{message}</p> : null;
+  };
 
   const { fields, append, remove } = useFieldArray({ control, name: "lines" });
   const lines = watch("lines");
@@ -102,7 +134,11 @@ export function QuotationBuilderDialog({
       }
       setOpen(false);
     } catch (error) {
-      toast.error(getApiErrorMessage(error));
+      const names = ["validTill", "lines"];
+      values.lines.forEach((_, i) =>
+        (["description", "qty", "unitPrice", "discount", "taxRatePct"] as const).forEach((k) => names.push(`lines.${i}.${k}`)),
+      );
+      toast.error(applyServerErrors(error, setError, names));
     }
   }
 
@@ -134,7 +170,14 @@ export function QuotationBuilderDialog({
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="validTill">Valid till</Label>
-            <Input id="validTill" type="date" {...register("validTill")} />
+            <Input
+              id="validTill"
+              type="date"
+              min={new Date().toISOString().slice(0, 10)}
+              aria-invalid={!!errors.validTill || undefined}
+              {...register("validTill")}
+            />
+            {errors.validTill ? <p className="text-xs text-destructive">{errors.validTill.message}</p> : null}
           </div>
 
           <div className="space-y-2">
@@ -166,6 +209,8 @@ export function QuotationBuilderDialog({
                       type="button"
                       size="icon"
                       variant="ghost"
+                      aria-label="Remove line"
+                      disabled={fields.length === 1}
                       onClick={() => remove(index)}
                     >
                       <Trash2 className="size-4" />
@@ -174,8 +219,11 @@ export function QuotationBuilderDialog({
                   <div className="space-y-2">
                     <Input
                       placeholder="Description"
+                      maxLength={300}
+                      aria-invalid={!!errors.lines?.[index]?.description || undefined}
                       {...register(`lines.${index}.description`)}
                     />
+                    {lineError(index, "description")}
                     <div className="grid grid-cols-4 gap-2">
                       <div>
                         <Label className="text-xs">Qty</Label>
@@ -189,36 +237,50 @@ export function QuotationBuilderDialog({
                           })}
                           onChange={(event) => onQtyChange(index, event)}
                         />
+                        {lineError(index, "qty")}
                       </div>
                       <div>
                         <Label className="text-xs">Unit price</Label>
                         <Input
                           type="number"
+                          inputMode="decimal"
+                          min="0"
                           step="0.01"
+                          aria-invalid={!!errors.lines?.[index]?.unitPrice || undefined}
                           {...register(`lines.${index}.unitPrice`, {
                             valueAsNumber: true,
                           })}
                         />
+                        {lineError(index, "unitPrice")}
                       </div>
                       <div>
                         <Label className="text-xs">Discount</Label>
                         <Input
                           type="number"
+                          inputMode="decimal"
+                          min="0"
                           step="0.01"
+                          aria-invalid={!!errors.lines?.[index]?.discount || undefined}
                           {...register(`lines.${index}.discount`, {
                             valueAsNumber: true,
                           })}
                         />
+                        {lineError(index, "discount")}
                       </div>
                       <div>
                         <Label className="text-xs">Tax %</Label>
                         <Input
                           type="number"
+                          inputMode="decimal"
+                          min="0"
+                          max="100"
                           step="0.01"
+                          aria-invalid={!!errors.lines?.[index]?.taxRatePct || undefined}
                           {...register(`lines.${index}.taxRatePct`, {
                             valueAsNumber: true,
                           })}
                         />
+                        {lineError(index, "taxRatePct")}
                       </div>
                     </div>
                   </div>

@@ -25,6 +25,14 @@ import {
 import { useAddFollowUp } from "@/features/sales-queries/hooks";
 import { FOLLOW_UP_CHANNEL_OPTIONS } from "@/features/sales-queries/constants";
 import { getApiErrorMessage } from "@/lib/api-client";
+import { LIMITS, MESSAGES } from "@/lib/validation/patterns";
+
+// Local "YYYY-MM-DDTHH:mm" for the datetime-local `min`.
+function nowLocal(): string {
+  const d = new Date();
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 16);
+}
 import type { FollowUpChannel } from "@/types/entities";
 
 export function FollowUpFormDialog({ queryId }: { queryId: string }) {
@@ -33,14 +41,22 @@ export function FollowUpFormDialog({ queryId }: { queryId: string }) {
   const [note, setNote] = useState("");
   const [scheduledAt, setScheduledAt] = useState("");
   const [channel, setChannel] = useState<FollowUpChannel>("call");
+  const [errors, setErrors] = useState<{ title?: string; scheduledAt?: string; note?: string }>({});
   const addFollowUp = useAddFollowUp(queryId);
 
   async function onSubmit() {
-    if (!title.trim() || !scheduledAt) return;
+    const found: typeof errors = {};
+    if (!title.trim()) found.title = "Enter a title";
+    else if (title.trim().length > 200) found.title = MESSAGES.maxChars(200);
+    if (!scheduledAt) found.scheduledAt = "Choose when";
+    else if (new Date(scheduledAt).getTime() < Date.now() - 60_000) found.scheduledAt = MESSAGES.futureDate;
+    if (note.trim().length > LIMITS.longNote) found.note = MESSAGES.maxChars(LIMITS.longNote);
+    setErrors(found);
+    if (Object.keys(found).length) return;
     try {
       await addFollowUp.mutateAsync({
-        title,
-        note: note || undefined,
+        title: title.trim(),
+        note: note.trim() || undefined,
         scheduledAt: new Date(scheduledAt).toISOString(),
         channel,
       });
@@ -66,16 +82,20 @@ export function FollowUpFormDialog({ queryId }: { queryId: string }) {
         </DialogHeader>
         <div className="space-y-2">
           <Label htmlFor="fu-title">Title</Label>
-          <Input id="fu-title" value={title} onChange={(e) => setTitle(e.target.value)} />
+          <Input id="fu-title" value={title} maxLength={200} aria-invalid={!!errors.title || undefined} onChange={(e) => setTitle(e.target.value)} />
+          {errors.title ? <p className="text-xs text-destructive">{errors.title}</p> : null}
         </div>
         <div className="space-y-2">
           <Label htmlFor="fu-scheduled">When</Label>
           <Input
             id="fu-scheduled"
             type="datetime-local"
+            min={nowLocal()}
             value={scheduledAt}
+            aria-invalid={!!errors.scheduledAt || undefined}
             onChange={(e) => setScheduledAt(e.target.value)}
           />
+          {errors.scheduledAt ? <p className="text-xs text-destructive">{errors.scheduledAt}</p> : null}
         </div>
         <div className="space-y-2">
           <Label>Channel</Label>
@@ -94,10 +114,11 @@ export function FollowUpFormDialog({ queryId }: { queryId: string }) {
         </div>
         <div className="space-y-2">
           <Label htmlFor="fu-note">Note (optional)</Label>
-          <Textarea id="fu-note" value={note} onChange={(e) => setNote(e.target.value)} rows={2} />
+          <Textarea id="fu-note" value={note} maxLength={LIMITS.longNote} onChange={(e) => setNote(e.target.value)} rows={2} />
+          {errors.note ? <p className="text-xs text-destructive">{errors.note}</p> : null}
         </div>
         <DialogFooter>
-          <Button onClick={onSubmit} disabled={addFollowUp.isPending || !title.trim() || !scheduledAt}>
+          <Button onClick={onSubmit} disabled={addFollowUp.isPending}>
             {addFollowUp.isPending ? "Saving…" : "Schedule"}
           </Button>
         </DialogFooter>

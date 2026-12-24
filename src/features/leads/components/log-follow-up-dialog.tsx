@@ -25,7 +25,9 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { useLogFollowUp } from "@/features/leads/hooks";
-import { getApiErrorMessage } from "@/lib/api-client";
+import { applyServerErrors } from "@/lib/api-client";
+import { text } from "@/lib/validation/fields";
+import { LIMITS } from "@/lib/validation/patterns";
 
 const CHANNELS = ["call", "meeting", "email"] as const;
 
@@ -42,7 +44,7 @@ function nowDateTimeInputValue(): string {
 }
 
 const schema = z.object({
-  note: z.string().min(1, "Note is required"),
+  note: text(LIMITS.longNote, 1),
   channel: z.enum(CHANNELS),
   nextActionAt: z
     .string()
@@ -64,6 +66,7 @@ export function LogFollowUpDialog({ leadId }: { leadId: string }) {
     reset,
     watch,
     setValue,
+    setError,
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -73,7 +76,7 @@ export function LogFollowUpDialog({ leadId }: { leadId: string }) {
   async function onSubmit(values: FormValues) {
     try {
       await logFollowUp.mutateAsync({
-        note: values.note,
+        note: values.note.trim(),
         channel: values.channel,
         nextActionAt: values.nextActionAt
           ? new Date(values.nextActionAt).toISOString()
@@ -83,7 +86,7 @@ export function LogFollowUpDialog({ leadId }: { leadId: string }) {
       reset();
       setOpen(false);
     } catch (error) {
-      toast.error(getApiErrorMessage(error));
+      toast.error(applyServerErrors(error, setError, ["note", "channel", "nextActionAt"]));
     }
   }
 
@@ -119,10 +122,19 @@ export function LogFollowUpDialog({ leadId }: { leadId: string }) {
           </div>
           <div className="space-y-2">
             <Label htmlFor="note">Note</Label>
-            <Textarea id="note" rows={3} {...register("note")} />
-            {errors.note ? (
-              <p className="text-sm text-destructive">{errors.note.message}</p>
-            ) : null}
+            <Textarea
+              id="note"
+              rows={3}
+              maxLength={LIMITS.longNote}
+              aria-invalid={!!errors.note || undefined}
+              {...register("note")}
+            />
+            <div className="flex items-start justify-between gap-2">
+              {errors.note ? <p className="text-sm text-destructive">{errors.note.message}</p> : <span />}
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {(watch("note") ?? "").length}/{LIMITS.longNote}
+              </span>
+            </div>
           </div>
           <div className="space-y-2">
             <Label htmlFor="nextActionAt">Next action reminder</Label>

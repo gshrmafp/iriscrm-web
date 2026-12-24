@@ -144,8 +144,8 @@ function RequestsTab() {
         <div className="w-44">
           <NativeSelect value={filter.leaveTypeId ?? ""} onChange={(v) => set({ leaveTypeId: v || undefined })} placeholder="Any type" options={types.map((t) => ({ value: t.id, label: t.name }))} />
         </div>
-        <Input type="date" className="h-8 w-40" value={filter.from ?? ""} onChange={(e) => set({ from: e.target.value || undefined })} aria-label="From" />
-        <Input type="date" className="h-8 w-40" value={filter.to ?? ""} onChange={(e) => set({ to: e.target.value || undefined })} aria-label="To" />
+        <Input type="date" className="h-8 w-40" value={filter.from ?? ""} max={filter.to || undefined} onChange={(e) => set({ from: e.target.value || undefined })} aria-label="From" />
+        <Input type="date" className="h-8 w-40" value={filter.to ?? ""} min={filter.from || undefined} onChange={(e) => set({ to: e.target.value || undefined })} aria-label="To" />
         <Button variant="outline" size="sm" className="ml-auto" onClick={() => downloadRequestsCsv(filter).catch((e) => toast.error(getApiErrorMessage(e)))}>
           <Download className="size-3.5" /> CSV
         </Button>

@@ -26,23 +26,24 @@ import {
 } from "@/components/ui/dialog";
 import { useWinOpportunity } from "@/features/opportunities/hooks";
 import { useReverseGeocode } from "@/features/geo/hooks";
-import { getApiErrorMessage } from "@/lib/api-client";
+import { applyServerErrors } from "@/lib/api-client";
+import { amountNumber, endNotBefore, LIMITS, text } from "@/lib/validation/fields";
 import type { DealType } from "@/types/entities";
 
-const formSchema = z.object({
-  poNumber: z.string().min(1, "PO number is required"),
-  poDate: z.string().min(1, "PO date is required"),
-  poAmount: z
-    .number({ error: "PO amount is required" })
-    .positive("PO amount must be a positive number"),
-  poRemarks: z.string().optional(),
-  site: z.string(),
-  timeline: z.string(),
-  amcType: z.enum(["COMPREHENSIVE", "NON_COMPREHENSIVE"]),
-  amcFrequency: z.enum(["MONTHLY", "QUARTERLY", "ANNUAL"]),
-  amcStartDate: z.string(),
-  amcEndDate: z.string(),
-});
+const formSchema = z
+  .object({
+    poNumber: text(60, 1),
+    poDate: z.string().min(1, "PO date is required"),
+    poAmount: amountNumber(),
+    poRemarks: text(LIMITS.longNote).optional(),
+    site: text(200),
+    timeline: text(200),
+    amcType: z.enum(["COMPREHENSIVE", "NON_COMPREHENSIVE"]),
+    amcFrequency: z.enum(["MONTHLY", "QUARTERLY", "ANNUAL"]),
+    amcStartDate: z.string(),
+    amcEndDate: z.string(),
+  })
+  .superRefine(endNotBefore("amcStartDate", "amcEndDate"));
 
 type FormValues = z.infer<typeof formSchema>;
 
@@ -72,6 +73,7 @@ export function WinDialog({
     handleSubmit,
     watch,
     setValue,
+    setError,
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -124,7 +126,7 @@ export function WinDialog({
   async function onSubmit(values: FormValues) {
     try {
       await winOpportunity.mutateAsync({
-        poNumber: values.poNumber,
+        poNumber: values.poNumber.trim(),
         poDate: new Date(values.poDate).toISOString(),
         poAmount: values.poAmount,
         poRemarks: values.poRemarks || undefined,
@@ -145,7 +147,12 @@ export function WinDialog({
       toast.success("Purchase Order captured — opportunity won!");
       setOpen(false);
     } catch (error) {
-      toast.error(getApiErrorMessage(error));
+      toast.error(
+        applyServerErrors(error, setError, [
+          "poNumber", "poDate", "poAmount", "poRemarks", "site", "timeline",
+          "amcType", "amcFrequency", "amcStartDate", "amcEndDate",
+        ]),
+      );
     }
   }
 
@@ -163,7 +170,7 @@ export function WinDialog({
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
                 <Label htmlFor="poNumber">PO Number *</Label>
-                <Input id="poNumber" placeholder="PO-2026-0042" {...register("poNumber")} />
+                <Input id="poNumber" placeholder="PO-2026-0042" maxLength={60} aria-invalid={!!errors.poNumber || undefined} {...register("poNumber")} />
                 {errors.poNumber ? (
                   <p className="text-sm text-destructive">{errors.poNumber.message}</p>
                 ) : null}
@@ -181,9 +188,11 @@ export function WinDialog({
               <Input
                 id="poAmount"
                 type="number"
+                inputMode="decimal"
                 min="0"
                 step="0.01"
                 placeholder="e.g. 150000"
+                aria-invalid={!!errors.poAmount || undefined}
                 {...register("poAmount", { valueAsNumber: true })}
               />
               {errors.poAmount ? (
@@ -192,16 +201,17 @@ export function WinDialog({
             </div>
             <div className="space-y-2">
               <Label htmlFor="poRemarks">PO Remarks</Label>
-              <Textarea id="poRemarks" rows={2} {...register("poRemarks")} />
+              <Textarea id="poRemarks" rows={2} maxLength={LIMITS.longNote} {...register("poRemarks")} />
+              {errors.poRemarks ? <p className="text-sm text-destructive">{errors.poRemarks.message}</p> : null}
             </div>
           </div>
           <div className="space-y-2">
             <Label htmlFor="site">Site</Label>
-            <Input id="site" placeholder="Acme HQ, Sector 21" {...register("site")} />
+            <Input id="site" placeholder="Acme HQ, Sector 21" maxLength={200} {...register("site")} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="timeline">Timeline</Label>
-            <Input id="timeline" placeholder="2 weeks" {...register("timeline")} />
+            <Input id="timeline" placeholder="2 weeks" maxLength={200} {...register("timeline")} />
           </div>
 
           {isAmc ? (
@@ -258,7 +268,16 @@ export function WinDialog({
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="amcEndDate">End date</Label>
-                  <Input id="amcEndDate" type="date" {...register("amcEndDate")} />
+                  <Input
+                    id="amcEndDate"
+                    type="date"
+                    min={watch("amcStartDate") || undefined}
+                    aria-invalid={!!errors.amcEndDate || undefined}
+                    {...register("amcEndDate")}
+                  />
+                  {errors.amcEndDate ? (
+                    <p className="text-sm text-destructive">{errors.amcEndDate.message}</p>
+                  ) : null}
                 </div>
               </div>
             </div>

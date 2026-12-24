@@ -7,6 +7,7 @@ import { useDecideRegularization } from "@/features/hrms/attendance/hooks";
 import { formatDayLabel, formatTime } from "@/features/hrms/attendance/utils";
 import { getApiErrorMessage } from "@/lib/api-client";
 import type { RegularizationRequest, RegularizationStatus } from "@/types/entities";
+import { ExpandableText } from "@/components/ui/expandable-text";
 
 export const REG_STATUS_TONE: Record<RegularizationStatus, "warning" | "success" | "danger" | "neutral"> = {
   PENDING: "warning",
@@ -27,9 +28,7 @@ export function MyRegularizationList({ items, limit }: { items: RegularizationRe
             <p className="text-sm font-medium">
               {formatDayLabel(r.workDate)} · {formatTime(r.requestedInAt)}–{formatTime(r.requestedOutAt)}
             </p>
-            <p className="truncate text-xs text-muted-foreground" title={r.reason}>
-              {r.reason}
-            </p>
+            <ExpandableText text={r.reason} lines={1} size="xs" />
             {r.status !== "PENDING" && r.decidedByName ? (
               <p className="text-xs text-muted-foreground">
                 {r.status === "APPROVED" ? "Approved" : r.status === "REJECTED" ? "Rejected" : "Closed"} by {r.decidedByName}

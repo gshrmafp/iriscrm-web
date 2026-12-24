@@ -19,6 +19,7 @@ import { RequestTimeline } from "@/features/hrms/leave/components/request-timeli
 import { DecideDialog, type DecideTarget } from "@/features/hrms/leave/components/decide-dialog";
 import { getApiErrorMessage } from "@/lib/api-client";
 import { PaginationBar } from "@/components/data-table/pagination-bar";
+import { ExpandableText } from "@/components/ui/expandable-text";
 import type { CompOffClaim, LeaveInboxItem } from "@/types/entities";
 
 function LeaveRow({ r, selected, onSelect, onDecide }: { r: LeaveInboxItem; selected: boolean; onSelect: (v: boolean) => void; onDecide: (t: DecideTarget) => void }) {
@@ -45,7 +46,7 @@ function LeaveRow({ r, selected, onSelect, onDecide }: { r: LeaveInboxItem; sele
             </span>
           ) : null}
         </p>
-        <p className="line-clamp-2 text-sm text-muted-foreground" title={r.reason}>“{r.reason}”</p>
+        <ExpandableText text={r.reason} quoted />
         {r.teamOverlap.length ? (
           <p className="flex items-start gap-1.5 text-xs text-warning-foreground dark:text-warning">
             <Users className="mt-0.5 size-3.5 shrink-0" />
@@ -88,7 +89,7 @@ function CompOffRow({ c, onDecide }: { c: CompOffClaim; onDecide: (t: DecideTarg
         <p className="text-sm">
           Worked on <span className="font-medium">{longDate(c.workDate)}</span> <span className="text-muted-foreground">· {daysWord(c.days)} comp-off</span>
         </p>
-        <p className="line-clamp-2 text-sm text-muted-foreground" title={c.reason}>“{c.reason}”</p>
+        <ExpandableText text={c.reason} quoted />
       </div>
       {c.canAct ? (
         <div className="flex gap-1.5">

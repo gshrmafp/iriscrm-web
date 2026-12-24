@@ -12,6 +12,7 @@ import { useCancelCompOff, useClaimCompOff, useCompOff } from "@/features/hrms/l
 import { STATUS_LABEL, STATUS_TONE, daysWord, isPending, longDate } from "@/features/hrms/leave/utils";
 import { formatDuration } from "@/features/hrms/attendance/utils";
 import { getApiErrorMessage } from "@/lib/api-client";
+import { MESSAGES } from "@/lib/validation/patterns";
 import type { CompOffEligibleDay } from "@/types/entities";
 
 function ClaimDialog({ day, onClose }: { day: CompOffEligibleDay; onClose: () => void }) {
@@ -37,7 +38,17 @@ function ClaimDialog({ day, onClose }: { day: CompOffEligibleDay; onClose: () =>
         </DialogHeader>
         <div className="space-y-2">
           <Label htmlFor="coReason">What did you work on?</Label>
-          <Textarea id="coReason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Site installation at client office" />
+          <Textarea id="coReason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Site installation at client office" maxLength={500} />
+              <div className="flex items-start justify-between gap-2">
+                {reason.length > 0 && reason.trim().length < 3 ? (
+                  <p className="text-xs text-destructive">{MESSAGES.minChars(3)}</p>
+                ) : (
+                  <span />
+                )}
+                <span className="text-xs tabular-nums text-muted-foreground">
+                  {reason.length}/500
+                </span>
+              </div>
         </div>
         <DialogFooter>
           <Button onClick={submit} disabled={claim.isPending || reason.trim().length < 3}>

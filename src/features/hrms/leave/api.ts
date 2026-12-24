@@ -27,7 +27,7 @@ export interface LeaveRange {
 export async function listLeaveTypes(includeInactive = false) {
   return (await apiClient.get<LeaveType[]>("/hrms/leave/types", { params: includeInactive ? { includeInactive: true } : {} })).data;
 }
-export type LeaveTypePayload = Omit<LeaveType, "id" | "tracksBalance">;
+export type LeaveTypePayload = Omit<LeaveType, "id" | "tracksBalance" | "usage">;
 export async function saveLeaveType(id: string | undefined, payload: Partial<LeaveTypePayload>) {
   if (id) {
     // Code and kind are fixed once created.
@@ -37,6 +37,10 @@ export async function saveLeaveType(id: string | undefined, payload: Partial<Lea
     return (await apiClient.patch<LeaveType>(`/hrms/leave/types/${id}`, rest)).data;
   }
   return (await apiClient.post<LeaveType>("/hrms/leave/types", payload)).data;
+}
+/** Only types with no requests or balance history can be deleted (409 otherwise). */
+export async function deleteLeaveType(id: string) {
+  return (await apiClient.delete<{ id: string }>(`/hrms/leave/types/${id}`)).data;
 }
 export async function getMyBalances(year: number) {
   return (await apiClient.get<LeaveBalance[]>("/hrms/leave/me/balances", { params: { year } })).data;
@@ -53,8 +57,42 @@ export async function getEmployeeLedger(userId: string, year: number) {
 export async function adjustBalance(userId: string, payload: { leaveTypeId: string; year: number; days: number; note: string }) {
   return (await apiClient.post(`/hrms/leave/employees/${userId}/adjust`, payload)).data;
 }
-export async function importOpeningBalances(payload: { year: number; rows: { email: string; code: string; days: number }[] }) {
-  return (await apiClient.post<{ applied: number; errors: { row: number; message: string }[] }>("/hrms/leave/balances/import", payload)).data;
+/** One opening figure; `days: null` clears it. */
+export interface OpeningRow {
+  email: string;
+  code: string;
+  days: number | null;
+}
+export interface OpeningImportResult {
+  applied: number;
+  cleared: number;
+  /** `row` is 1-based, matching the order of the rows sent. */
+  errors: { row: number; email: string; code: string; message: string }[];
+}
+export async function importOpeningBalances(payload: { year: number; rows: OpeningRow[] }) {
+  return (await apiClient.post<OpeningImportResult>("/hrms/leave/balances/import", payload)).data;
+}
+export interface OpeningBalanceGrid {
+  year: number;
+  types: { id: string; code: string; name: string; color: string }[];
+  rows: {
+    userId: string;
+    name: string;
+    email: string;
+    department: string | null;
+    region: string;
+    /** leaveTypeId → opening days loaded for the year */
+    opening: Record<string, number>;
+    /** leaveTypeId → days carried forward from last year */
+    carried: Record<string, number>;
+  }[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+export async function getOpeningBalances(params: BalanceReportParams) {
+  return (await apiClient.get<OpeningBalanceGrid>("/hrms/leave/balances/opening", { params })).data;
 }
 export async function runAccrualNow() {
   return (await apiClient.post<{ credited: number; period: string }>("/hrms/leave/accrual/run")).data;
@@ -147,6 +185,8 @@ async function download(url: string, params: Record<string, unknown>, fileName: 
 }
 export const downloadRequestsCsv = (params: RequestFilter) => download("/hrms/leave/requests", { ...params, pageSize: undefined, page: undefined }, "leave-requests.csv");
 export const downloadBalancesCsv = (year: number, departmentId?: string) => download("/hrms/leave/balances", { year, departmentId }, `leave-balances-${year}.csv`);
+/** Everyone in scope with their current opening figures — fill in and upload back. */
+export const downloadOpeningTemplate = (year: number, departmentId?: string) => download("/hrms/leave/balances/opening", { year, departmentId }, `opening-balances-${year}.csv`);
 
 // ── Comp-off ──
 export async function getCompOff() {

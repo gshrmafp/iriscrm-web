@@ -1,5 +1,4 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
 // Shared layout for long edit forms.
@@ -52,38 +51,8 @@ export function FormSection({
   );
 }
 
-export function FormField({
-  label,
-  htmlFor,
-  hint,
-  error,
-  optional,
-  className,
-  children,
-}: {
-  label: string;
-  htmlFor?: string;
-  hint?: string;
-  error?: string;
-  optional?: boolean;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className={cn("min-w-0 space-y-1.5", className)}>
-      <Label htmlFor={htmlFor} className="text-[13px] font-medium">
-        {label}
-        {optional ? <span className="font-normal text-muted-foreground">(optional)</span> : null}
-      </Label>
-      {children}
-      {error ? (
-        <p className="text-xs text-danger">{error}</p>
-      ) : hint ? (
-        <p className="text-xs text-muted-foreground">{hint}</p>
-      ) : null}
-    </div>
-  );
-}
+// FormField now lives in components/ui; re-exported for existing imports.
+export { FormField } from "@/components/ui/form-field";
 
 // Footer for forms: right-aligned Cancel + Save. In sheets it sticks to the
 // bottom of the drawer so Save is always reachable on long forms.

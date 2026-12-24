@@ -28,7 +28,9 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { useCreateUser, useRegions, useUserDirectory } from "@/features/identity/hooks";
-import { getApiErrorMessage } from "@/lib/api-client";
+import { applyServerErrors } from "@/lib/api-client";
+import { email, MESSAGES, newPassword, personName } from "@/lib/validation/fields";
+import { fieldInput } from "@/lib/validation/input-props";
 import { ROLES } from "@/lib/permissions";
 import type { Role } from "@/types/entities";
 
@@ -39,9 +41,9 @@ function initials(name: string) {
 const ROLE_OPTIONS = Object.keys(ROLES) as Role[];
 
 const schema = z.object({
-  name: z.string().min(1, "Name is required"),
-  email: z.string().email("Enter a valid email"),
-  password: z.string().min(8, "At least 8 characters"),
+  name: personName(),
+  email: email(),
+  password: newPassword(),
   role: z.custom<Role>((val) => ROLE_OPTIONS.includes(val as Role)),
   regionId: z.string().min(1, "Region is required"),
   reportingToId: z.string().optional(),
@@ -86,6 +88,7 @@ export function UserFormSheet() {
     reset,
     watch,
     setValue,
+    setError,
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -102,7 +105,7 @@ export function UserFormSheet() {
       reset();
       setOpen(false);
     } catch (error) {
-      toast.error(getApiErrorMessage(error));
+      toast.error(applyServerErrors(error, setError, ["name", "email", "password", "role", "regionId", "reportingToId"]));
     }
   }
 
@@ -118,26 +121,28 @@ export function UserFormSheet() {
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4 px-4">
           <div className="space-y-2">
             <Label htmlFor="name">Name</Label>
-            <Input id="name" {...register("name")} />
+            <Input id="name" aria-invalid={!!errors.name || undefined} {...fieldInput("personName", register("name"))} />
             {errors.name ? (
               <p className="text-sm text-destructive">{errors.name.message}</p>
             ) : null}
           </div>
           <div className="space-y-2">
             <Label htmlFor="email">Email</Label>
-            <Input id="email" type="email" {...register("email")} />
+            <Input id="email" aria-invalid={!!errors.email || undefined} {...fieldInput("email", register("email"))} />
             {errors.email ? (
               <p className="text-sm text-destructive">{errors.email.message}</p>
             ) : null}
           </div>
           <div className="space-y-2">
             <Label htmlFor="password">Temporary password</Label>
-            <Input id="password" type="password" {...register("password")} />
+            <Input id="password" type="password" autoComplete="new-password" maxLength={64} aria-invalid={!!errors.password || undefined} {...register("password")} />
             {errors.password ? (
               <p className="text-sm text-destructive">
                 {errors.password.message}
               </p>
-            ) : null}
+            ) : (
+              <p className="text-xs text-muted-foreground">{MESSAGES.password}</p>
+            )}
           </div>
           <div className="space-y-2">
             <Label>Role</Label>

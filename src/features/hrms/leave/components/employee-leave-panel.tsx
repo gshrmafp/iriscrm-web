@@ -59,7 +59,7 @@ function AdjustDialog({ userId, year, balances, onClose }: { userId: string; yea
           ) : null}
           <div className="space-y-1.5">
             <Label htmlFor="adjNote">Note</Label>
-            <Textarea id="adjNote" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why the change" />
+            <Textarea id="adjNote" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why the change" />
           </div>
         </div>
         <DialogFooter>
